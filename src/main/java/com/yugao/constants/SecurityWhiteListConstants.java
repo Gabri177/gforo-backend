@@ -11,6 +11,7 @@ public final class SecurityWhiteListConstants {
             "/api/board",
             "/api/post/detail/*", // 未登录状态下放行帖子查看的接口
             "/api/post/board/*", // 未登录状态下放行帖子查看的接口
+            "/api/post/cards", // 正文里引用的帖子
             "/api/post/feed", // 首页帖子流允许匿名访问
             "/api/post/stream", // 有新帖时的推送，未登录也能收
             "/api/post/search", // 未登录状态下放行帖子查看的接口

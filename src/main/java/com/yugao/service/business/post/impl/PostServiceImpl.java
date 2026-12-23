@@ -36,10 +36,12 @@ import com.yugao.service.data.board.BoardService;
 import com.yugao.service.data.comment.CommentService;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.handler.EventHandler;
+import com.yugao.service.handler.PostCards;
 import com.yugao.service.handler.PostHandler;
 import com.yugao.service.handler.PostStream;
 import com.yugao.service.handler.VisitStatisticsHandler;
 import com.yugao.util.security.SecurityUtils;
+import com.yugao.vo.post.CurrentPageItemVO;
 import com.yugao.vo.post.CurrentPageVO;
 import com.yugao.vo.post.PostPageVO;
 import lombok.RequiredArgsConstructor;
@@ -78,6 +80,10 @@ public class PostServiceImpl implements PostService {
     private final ReplyNotifier replyNotifier;
     private final Mentions mentions;
     private final CommunityMapper communityMapper;
+    private final PostCards postCards;
+
+    /** 一次最多取这么多个，一页里引用不到这么多 */
+    private static final int MAX_CARDS = 50;
 
     @Override
     public ResponseEntity<ResultFormat> getPostDetail(Long postId, Long currentPage, Integer pageSize, Boolean isAsc) {
@@ -93,6 +99,14 @@ public class PostServiceImpl implements PostService {
         postPageVO.setLimit(pageSize); // 暂时没用 以防万一
 
         return ResultResponse.success(postPageVO);
+    }
+
+    @Override
+    public ResponseEntity<ResultFormat> getPostsByIds(List<Long> ids) {
+
+        List<Long> wanted = ids.stream().filter(Objects::nonNull).distinct().limit(MAX_CARDS).toList();
+        Map<Long, CurrentPageItemVO> cards = postCards.of(wanted);
+        return ResultResponse.success(wanted.stream().map(cards::get).filter(Objects::nonNull).toList());
     }
 
     @Override

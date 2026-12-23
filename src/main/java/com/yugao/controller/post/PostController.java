@@ -16,6 +16,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/post")
 @RequiredArgsConstructor
@@ -42,6 +44,11 @@ public class PostController {
             ) {
 //        System.out.println("getPostDetail: " + postId + " " + currentPage + " " + pageSize + " " + isAsc);
         return postService.getPostDetail(postId, currentPage, pageSize, isAsc);
+    }
+
+    @GetMapping("/cards")
+    public ResponseEntity<ResultFormat> getPostsByIds(@RequestParam List<Long> ids) {
+        return postService.getPostsByIds(ids);
     }
 
     @GetMapping("/board/{boardId}")

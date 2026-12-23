@@ -13,6 +13,7 @@ import com.yugao.service.business.layout.impl.LayoutServiceImpl;
 import com.yugao.service.data.board.BoardService;
 import com.yugao.service.data.layout.CarouselService;
 import com.yugao.service.data.post.DiscussPostService;
+import com.yugao.service.handler.PostCards;
 import com.yugao.vo.layout.CarouselVO;
 import com.yugao.vo.post.CurrentPageItemVO;
 import com.yugao.vo.post.SimpleDiscussPostVO;
@@ -38,7 +39,7 @@ class LayoutServiceTest {
     private final DiscussPostService posts = mock(DiscussPostService.class);
     private final BoardService boards = mock(BoardService.class);
     private final VOBuilder cards = mock(VOBuilder.class);
-    private final LayoutService layout = new LayoutServiceImpl(carousels, posts, boards, cards);
+    private final LayoutService layout = new LayoutServiceImpl(carousels, new PostCards(posts, boards, cards));
 
     /** 帖子 1 到 3 在板块 1；帖子 9 在隐藏的板块 2；别的都删了。 */
     @BeforeEach
