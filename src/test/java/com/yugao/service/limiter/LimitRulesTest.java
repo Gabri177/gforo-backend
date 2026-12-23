@@ -3,14 +3,15 @@ package com.yugao.service.limiter;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class RequestLimitsTest {
+class LimitRulesTest {
 
     private static List<String> names(String method, String path, boolean signedIn) {
-        return RequestLimits.of(method, path, signedIn).stream().map(RequestLimits.Rule::name).toList();
+        return LimitRules.of(method, path, signedIn).stream().map(LimitRules.Rule::name).toList();
     }
 
     @Test
@@ -36,5 +37,29 @@ class RequestLimitsTest {
         assertTrue(names("PUT", "/api/file/pieces/abc", true).isEmpty());
         assertTrue(names("GET", "/api/file/raw/abc.mp4", true).isEmpty());
         assertEquals(List.of("upload", "upload-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/file/pieces", true));
+    }
+
+    @Test
+    void followingAndReportingLiveInTheSameTable() {
+        assertEquals(List.of("react", "react-day", "follow", "follow-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/follow/9", true));
+        assertEquals(List.of("report", "report-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/report/submit", true));
+    }
+
+    /** 名字就是计数用的名字，重名的两条会算到一起。 */
+    @Test
+    void everyRuleCountsOnItsOwn() {
+        List<String> names = LimitRules.REQUESTS.stream().map(LimitRules.Rule::name).toList();
+        assertEquals(names.size(), Set.copyOf(names).size());
+    }
+
+    @Test
+    void aDayAllowsMoreThanAMoment() {
+        for (LimitRules.Rule day : LimitRules.REQUESTS)
+            if (day.name().endsWith("-day"))
+                LimitRules.REQUESTS.stream().filter(rule -> day.name().equals(rule.name() + "-day"))
+                        .forEach(rule -> assertTrue(rule.max() < day.max() && rule.window().compareTo(day.window()) < 0, day.name()));
+        assertTrue(LimitRules.POST.max() < LimitRules.POST_DAY.max());
+        assertTrue(LimitRules.REPLY.max() < LimitRules.REPLY_DAY.max());
+        assertTrue(LimitRules.MESSAGE.max() < LimitRules.MESSAGE_DAY.max());
     }
 }

@@ -120,15 +120,15 @@ Four tables, checked with `@PreAuthorize`; moderators can be limited to one boar
 **登录 Sign-in**：访问令牌 1 小时，刷新令牌 30 天，记录在 Redis 里。一个账号最多同时在 3 个地方登录。
 Access tokens last 1 hour and refresh tokens 30 days, tracked in Redis. An account can be signed in on 3 devices at once.
 
-**限次数 Rate limits**：全部规则在 `service/limiter/RequestLimits.java` 一张表里，新接口加一行就行。登录后按账号算，没登录按网络地址算，太快了返回 429 和要等的秒数。每样都有短时间和一天两个上限，脚本放慢了也不能一直刷。发帖、回复和私信的次数在后台“社区”页改。
-All rules live in one table, `service/limiter/RequestLimits.java`. Members are counted by account and guests by address; going too fast returns 429 with the seconds to wait. Most actions have a short limit and a daily one, so a slow script can't run forever. Limits on posts, replies and messages are set in admin → Community.
+**限次数 Rate limits**：都在 `service/limiter` 一个模块里。数字全写在 `LimitRules.java` 一张表里，按接口限的加一行就生效；要看是谁、发给谁的，在表里加一条，再到 `Limits.java` 加一个方法。别处只能通过 `Limits` 限次数，绕不过去。登录后按账号算，没登录按网络地址算，超过了返回 429 和要等的秒数。每样都有短时间和一天两个上限，脚本放慢了也不能一直刷。发帖、回复和私信的次数在后台“社区”页改。
+Everything lives in `service/limiter`. All numbers are in one table, `LimitRules.java`: a limit on an endpoint is one more row; one that depends on who does what to whom also gets a method in `Limits.java`, the only way in from other code. Members are counted by account and guests by address; going over returns 429 with the seconds to wait. Most actions have a short limit and a daily one, so a slow script can't run forever. Limits on posts, replies and messages are set in admin → Community.
 
 ## 🔬 测试 | Tests
 
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,MailSettingServiceTest,MentionsTest,RequestLimitsTest,TitleBusinessServiceTest,VisitorAddressTest'
+./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest,VisitorAddressTest'
 ```
 
 Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。

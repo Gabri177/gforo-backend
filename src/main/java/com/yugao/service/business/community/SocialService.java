@@ -13,14 +13,12 @@ import com.yugao.service.builder.VOBuilder;
 import com.yugao.service.data.notification.NotificationService;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.data.user.UserService;
-import com.yugao.service.limiter.ActionLimiter;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.vo.post.CurrentPageVO;
 import com.yugao.vo.user.SimpleUserVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +35,6 @@ public class SocialService {
     private final UserService userService;
     private final DiscussPostService discussPostService;
     private final NotificationService notificationService;
-    private final ActionLimiter limiter;
     private final VOBuilder voBuilder;
 
     public record People(List<SimpleUserVO> users, long totalRows) {}
@@ -94,7 +91,6 @@ public class SocialService {
             throw new BusinessException(ResultCodeEnum.BLOCKED);
         if (mapper.hasBlocked(me, other))
             throw new BusinessException(ResultCodeEnum.BLOCKED_BY_ME);
-        limiter.check("follow", me, 30, Duration.ofMinutes(10));
         if (mapper.follow(me, other) == 0)
             return;
         // 取消了又关注，不再通知一次

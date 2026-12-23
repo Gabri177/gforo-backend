@@ -1,7 +1,5 @@
 package com.yugao.service.business.report.impl;
 
-import java.time.Duration;
-import com.yugao.service.limiter.ActionLimiter;
 import com.yugao.service.data.chat.PrivateMessageService;
 import com.yugao.domain.chat.PrivateMessage;
 import java.util.List;
@@ -38,7 +36,6 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
     private final DiscussPostService discussPostService;
     private final CommentService commentService;
     private final PrivateMessageService privateMessageService;
-    private final ActionLimiter limiter;
 
     @Override
     public ResponseEntity<ResultFormat> submitReport(ReportDTO dto) {
@@ -61,7 +58,6 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
         }
         if (reportService.isPending(curUserId, dto.getTargetType(), dto.getTargetId()))
             return ResultResponse.success(null);
-        limiter.check("report", curUserId, 10, Duration.ofMinutes(10));
         Report rep = ReportConverter.toReport(dto);
         if (message != null) {
             rep.setTargetUserId(message.getSenderId());

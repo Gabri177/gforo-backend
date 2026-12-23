@@ -11,10 +11,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** 一段时间里最多做几次。计数在 Redis 里，后端开几台都算在一起。 */
+/** 数次数的。计数在 Redis 里，后端开几台都算在一起。只给这个包用，别处请找 {@link Limits}。 */
 @Component
 @RequiredArgsConstructor
-public class ActionLimiter {
+class ActionLimiter {
 
     /** 先看有没有到顶的，有就都不记，返回要等得最久的是第几个、还要等多少毫秒；都没到顶才一起记上。 */
     @SuppressWarnings("rawtypes")
@@ -35,10 +35,7 @@ public class ActionLimiter {
             """, List.class);
 
     /** who 在 window 这么长的时间里，最多做 max 次 action。 */
-    public record Limit(String action, Object who, int max, Duration window) {}
-
-    /** 还要等几秒。day 是一天的次数用完了，不是手太快。 */
-    public record Wait(long seconds, boolean day) {}
+    record Limit(String action, Object who, int max, Duration window) {}
 
     private final StringRedisTemplate redis;
 
@@ -47,39 +44,34 @@ public class ActionLimiter {
     }
 
     /** 几个上限一起算一次。都没到顶返回 null，有到顶的返回要等多久。 */
-    public Wait hit(List<Limit> limits) {
+    Limits.Wait hit(List<Limit> limits) {
         List<String> keys = limits.stream().map(limit -> key(limit.action(), limit.who())).toList();
         Object[] args = limits.stream().flatMap(limit -> Stream.of(limit.max(), limit.window().toMillis())).map(String::valueOf).toArray();
         List<?> answer = redis.execute(HIT, keys, args);
         int which = answer == null ? 0 : ((Number) answer.get(0)).intValue();
         if (which == 0)
             return null;
-        return new Wait((((Number) answer.get(1)).longValue() + 999) / 1000, limits.get(which - 1).window().compareTo(Duration.ofDays(1)) >= 0);
+        return new Limits.Wait((((Number) answer.get(1)).longValue() + 999) / 1000, limits.get(which - 1).window().compareTo(Duration.ofDays(1)) >= 0);
     }
 
-    /** 记一次。没超过返回 0，超过了返回还要等几秒。 */
-    public long hit(String action, Object who, int max, Duration window) {
-        Wait wait = hit(List.of(new Limit(action, who, max, window)));
-        return wait == null ? 0 : wait.seconds();
+    /** 记一次，返回有没有超过。 */
+    boolean allows(Limit limit) {
+        return hit(List.of(limit)) == null;
     }
 
     /** 记一次，超过了就报错，并告诉对方要等多久。 */
-    public void check(Limit... limits) {
-        Wait wait = hit(List.of(limits));
+    void check(Limit... limits) {
+        Limits.Wait wait = hit(List.of(limits));
         if (wait != null)
             throw new BusinessException(ResultCodeEnum.TOO_MANY_ACTIONS, wait);
     }
 
-    public void check(String action, Object who, int max, Duration window) {
-        check(new Limit(action, who, max, window));
-    }
-
     /** 第一次返回 true；window 之内再来同样的返回 false。 */
-    public boolean first(String action, Object who, Duration window) {
+    boolean first(String action, Object who, Duration window) {
         return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(action, who), "1", window));
     }
 
-    public void reset(String action, Object who) {
+    void reset(String action, Object who) {
         redis.delete(key(action, who));
     }
 }

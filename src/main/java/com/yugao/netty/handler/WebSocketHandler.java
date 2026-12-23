@@ -11,11 +11,10 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.util.AttributeKey;
-import com.yugao.service.limiter.ActionLimiter;
+import com.yugao.service.limiter.Limits;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
-import java.time.Duration;
 
 @Component
 @Scope("prototype") // 每次请求创建新的实例
@@ -26,9 +25,7 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
     private final ChannelRegistry channelRegistry;
     private final SessionService sessionService;
     private final ChatMessageDispatcher chatMessageDispatcher;
-    private final ActionLimiter limiter;
-
-    static final int MAX_PER_MINUTE = 600;
+    private final Limits limits;
 
 
     @Override
@@ -44,8 +41,7 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
             ctx.close();
             return;
         }
-        // 发一条私信要占三次：连上、内容、心跳。多到这个数的只会是脚本
-        if (limiter.hit("socket", userId, MAX_PER_MINUTE, Duration.ofMinutes(1)) > 0) {
+        if (!limits.socket(userId)) {
             ctx.close();
             return;
         }

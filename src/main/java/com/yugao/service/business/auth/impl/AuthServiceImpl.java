@@ -2,9 +2,7 @@ package com.yugao.service.business.auth.impl;
 
 import com.yugao.service.business.push.PushService;
 import com.yugao.service.business.session.SessionService;
-import com.yugao.service.limiter.ActionLimiter;
-import com.yugao.service.limiter.EmailRateLimiter;
-import java.time.Duration;
+import com.yugao.service.limiter.Limits;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.user.User;
@@ -42,8 +40,7 @@ public class AuthServiceImpl implements AuthService {
     private final EmailBuilder emailBuilder;
     private final CaptchaService captchaService;
     private final EventHandler eventHandler;
-    private final EmailRateLimiter emailRateLimiter;
-    private final ActionLimiter actionLimiter;
+    private final Limits limits;
     private final SessionService sessionService;
     private final PushService pushService;
 
@@ -78,8 +75,8 @@ public class AuthServiceImpl implements AuthService {
         User user = userService.getUserByEmail(userForgetPasswordDTO.getEmail());
         if (user == null)
             throw new BusinessException(ResultCodeEnum.USER_NOT_FOUND);
-        emailRateLimiter.check(user.getEmail());
-        actionLimiter.check("forget-mail", user.getId(), 5, Duration.ofHours(1));
+        limits.mail(user.getEmail());
+        limits.forgetMail(user.getId());
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.FORGET_PASSWORD,
                 owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));

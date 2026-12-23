@@ -3,7 +3,7 @@ package com.yugao.service.limiter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.exception.BusinessException;
 import com.yugao.service.limiter.ActionLimiter.Limit;
-import com.yugao.service.limiter.ActionLimiter.Wait;
+import com.yugao.service.limiter.Limits.Wait;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;

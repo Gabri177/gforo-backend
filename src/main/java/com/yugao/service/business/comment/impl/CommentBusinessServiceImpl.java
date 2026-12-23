@@ -4,6 +4,7 @@ import java.util.Comparator;
 import com.yugao.enums.CommentEntityTypeEnum;
 import com.yugao.service.business.community.ReplyNotifier;
 import com.yugao.service.business.community.ContentGuard;
+import com.yugao.service.limiter.Limits;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.business.brick.BrickReward;
 import com.yugao.converter.CommentConverter;
@@ -41,6 +42,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
     private final BrickReward brickReward;
     private final DiscussPostService discussPostService;
     private final ContentGuard contentGuard;
+    private final Limits limits;
     private final ReplyNotifier replyNotifier;
 
     @Override
@@ -71,11 +73,12 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
 
     private ResponseEntity<ResultFormat> add(Comment comment, Long to) {
         String where = comment.getEntityType() + ":" + comment.getEntityId() + ":" + comment.getTargetId();
-        contentGuard.reply(comment.getUserId(), where, comment.getContent());
+        contentGuard.words(comment.getContent());
+        limits.reply(comment.getUserId(), where, comment.getContent());
         try {
             commentService.addComment(comment);
         } catch (RuntimeException e) {
-            contentGuard.forgetReply(comment.getUserId(), where, comment.getContent());
+            limits.forgetReply(comment.getUserId(), where, comment.getContent());
             throw e;
         }
         brickReward.replied(comment);

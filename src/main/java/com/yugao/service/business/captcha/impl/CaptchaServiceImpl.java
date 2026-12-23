@@ -1,7 +1,6 @@
 package com.yugao.service.business.captcha.impl;
 
-import com.yugao.service.limiter.ActionLimiter;
-import java.time.Duration;
+import com.yugao.service.limiter.Limits;
 import com.wf.captcha.SpecCaptcha;
 import com.wf.captcha.base.Captcha;
 import com.yugao.constants.RedisKeyConstants;
@@ -34,7 +33,7 @@ public class CaptchaServiceImpl implements CaptchaService {
     private Long captchaVerifiedExpireTimeMinutes;
 
     private final RedisService redisService;
-    private final ActionLimiter actionLimiter;
+    private final Limits limits;
 
     // 判断是否通过验证码
     public boolean verifyGraphCaptcha(String captchaId, String captchaCode) {
@@ -42,8 +41,8 @@ public class CaptchaServiceImpl implements CaptchaService {
 
         if (captchaCode == null || captchaText == null)
             return false;
-        // 同一张图试错 5 次就换一张
-        if (actionLimiter.hit("captcha", captchaId, 5, Duration.ofMinutes(captchaExpireTimeMinutes)) > 0) {
+        // 同一张图试错几次就换一张
+        if (!limits.captchaTry(captchaId, captchaExpireTimeMinutes)) {
             redisService.delete(RedisKeyConstants.buildGraphCaptchaKey(captchaId));
             return false;
         }
@@ -103,7 +102,7 @@ public class CaptchaServiceImpl implements CaptchaService {
         // 生成六位数验证码
         String sixDigVerifyCode = VerificationUtil.generateSixNumVerifCode();
         // 新的验证码重新计次数
-        actionLimiter.reset("code", RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol));
+        limits.resetCodeTries(RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol));
         // 存储到redis中
         redisService.setTemporarilyByMinutes(
                 RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol),

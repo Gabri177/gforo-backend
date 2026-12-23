@@ -37,7 +37,6 @@ public final class RedisKeyConstants {
     public static final String MONTHLY_ACTIVE_USER = "monthly_active_user";
 
     // 请求账号激活邮件
-    private static final String REQUEST_ACCOUNT_ACTIVATION_EMAIL = "request_account_activation_email";
 
     // User信息的缓存
     public static final String USER_INFO = "user";
@@ -51,8 +50,6 @@ public final class RedisKeyConstants {
     /** 有新帖或帖子被删时，在这个频道里广播 */
     public static final String POST_STREAM = "post:stream";
 
-    // 聊天相关
-    private static final String CHAT_LIMITED = "chat_limit";
 
     // 图形验证码
     public static String buildGraphCaptchaKey(String captchaId) {
@@ -77,10 +74,6 @@ public final class RedisKeyConstants {
 
     public static String buildSixDigitCaptchaVerifiedKey(String scene, String symbol) {
         return SIX_DIGIT_CAPTCHA_VERIFIED + SPLIT + scene + SPLIT + symbol;
-    }
-
-    public static String buildEmailActivationIntervalKey(String email) {
-        return REQUEST_ACCOUNT_ACTIVATION_EMAIL + SPLIT + email;
     }
 
     public static String buildRegisterEmailIntervalKey(String email) {
@@ -108,10 +101,6 @@ public final class RedisKeyConstants {
 
     public static String buildSystemUvKey(LocalDate date) {
         return SYSTEM_UV + SPLIT + date.toString();
-    }
-
-    public static String buildChatLimitedKey(Long userId, Long toUserId) {
-        return CHAT_LIMITED + SPLIT + userId + SPLIT + toUserId;
     }
 
 }

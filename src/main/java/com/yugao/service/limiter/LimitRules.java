@@ -9,11 +9,10 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * 每个接口最多能用多快，全写在这张表里，由 {@link RequestLimitFilter} 统一检查。
- * 新接口要限制，在这里加一行就行。
- * 发帖、回复、私信的次数是站长在后台“社区”页设的，在 ContentGuard 里。
+ * 全站的次数限制都写在这一张表里，别处不写数字。
+ * 按接口限的，在 REQUESTS 里加一行就生效；要看是谁、发给谁的，在下面加一条，再到 {@link Limits} 里加一个方法。
  */
-public final class RequestLimits {
+public final class LimitRules {
 
     /** 按谁来数：访客的网络地址，还是登录的账号（没登录就按地址）。 */
     public enum By { VISITOR, USER }
@@ -23,6 +22,18 @@ public final class RequestLimits {
 
         boolean covers(String method, String path) {
             return (methods.isEmpty() || methods.contains(method)) && paths.stream().anyMatch(pattern -> MATCHER.match(pattern, path));
+        }
+    }
+
+    /** 不按接口、按事情限的。who 是算在谁头上。 */
+    public record Action(String name, int max, Duration window) {
+
+        ActionLimiter.Limit of(Object who) {
+            return of(who, max);
+        }
+
+        ActionLimiter.Limit of(Object who, int max) {
+            return new ActionLimiter.Limit(name, who, max, window);
         }
     }
 
@@ -43,7 +54,7 @@ public final class RequestLimits {
     private static final List<String> TIP = List.of("/api/brick/tip", "/api/board-proposal/*/back");
     private static final List<String> UPLOAD = List.of("/api/file", "/api/file/pieces");
 
-    public static final List<Rule> RULES = List.of(
+    static final List<Rule> REQUESTS = List.of(
             // 不登录就能用的
             new Rule("captcha", By.VISITOR, READ, List.of("/api/captcha"), 10, MINUTE),
             new Rule("captcha-hour", By.VISITOR, READ, List.of("/api/captcha"), 100, HOUR),
@@ -63,6 +74,7 @@ public final class RequestLimits {
             new Rule("verify-mail-day", By.USER, SEND, List.of("/api/user/send-verify-email"), 20, DAY),
             new Rule("react", By.USER, CHANGE, REACT, 60, MINUTE),
             new Rule("react-day", By.USER, CHANGE, REACT, 1000, DAY),
+            new Rule("follow", By.USER, SEND, List.of("/api/follow/**"), 30, TEN_MINUTES),
             new Rule("follow-day", By.USER, SEND, List.of("/api/follow/**"), 200, DAY),
             new Rule("edit", By.USER, Set.of("PUT", "DELETE"), EDIT, 30, MINUTE),
             new Rule("edit-day", By.USER, Set.of("PUT", "DELETE"), EDIT, 500, DAY),
@@ -70,6 +82,7 @@ public final class RequestLimits {
             new Rule("tip-day", By.USER, SEND, TIP, 200, DAY),
             new Rule("propose", By.USER, SEND, List.of("/api/board-proposal"), 5, HOUR),
             new Rule("propose-day", By.USER, SEND, List.of("/api/board-proposal"), 10, DAY),
+            new Rule("report", By.USER, SEND, List.of("/api/report/submit"), 10, TEN_MINUTES),
             new Rule("report-day", By.USER, SEND, List.of("/api/report/submit"), 50, DAY),
             new Rule("upload", By.USER, SEND, UPLOAD, 60, TEN_MINUTES),
             new Rule("upload-day", By.USER, SEND, UPLOAD, 500, DAY)
@@ -80,14 +93,39 @@ public final class RequestLimits {
     public static final Rule ALL_CHANGES_DAY = new Rule("all-changes-day", By.USER, CHANGE, List.of("/api/**"), 5000, DAY);
     public static final Rule ALL = new Rule("all", By.USER, Set.of(), List.of("/api/**"), 1200, MINUTE);
 
-    private RequestLimits() {}
+    // 站长在后台“社区”页能改的，这里是没改过时的数
+    public static final Action POST = new Action("post", 5, TEN_MINUTES);
+    public static final Action POST_DAY = new Action("post-day", 20, DAY);
+    public static final Action REPLY = new Action("reply", 10, MINUTE);
+    public static final Action REPLY_DAY = new Action("reply-day", 200, DAY);
+    public static final Action MESSAGE = new Action("message", 20, MINUTE);
+    public static final Action MESSAGE_DAY = new Action("message-day", 300, DAY);
+
+    /** 主动找没聊过的人，一天最多这么多个，不然可以给全站的人群发 */
+    static final Action NEW_CHAT = new Action("new-chat-day", 30, DAY);
+    /** 对方回话之前最多发几条。删掉聊天也记着，过这么久才忘 */
+    static final int UNANSWERED = 3;
+    static final Duration UNANSWERED_KEPT = Duration.ofDays(7);
+    /** 私信的连接。发一条要占三次：连上、内容、心跳，多到这个数的只会是脚本 */
+    static final Action SOCKET = new Action("socket", 600, MINUTE);
+    /** 找回密码的邮件，按收信的账号算，不然可以拿来骚扰别人 */
+    static final Action FORGET_MAIL = new Action("forget-mail", 5, HOUR);
+    /** 同一张图、同一个邮件验证码，猜错这么多次就作废 */
+    static final int CAPTCHA_TRIES = 5;
+    static final int CODE_TRIES = 5;
+    /** 一样的内容，这么久之内不能再发 */
+    static final Duration SAME_CONTENT = MINUTE;
+    /** 取消了赞又点，这么久之内不再通知对方 */
+    static final Duration LIKE_NOTICE = Duration.ofDays(7);
+
+    private LimitRules() {}
 
     public static List<Rule> of(String method, String path, boolean signedIn) {
         if (NOT_COUNTED.stream().anyMatch(pattern -> MATCHER.match(pattern, path)))
             return List.of();
         // HEAD 和 GET 走的是同一段代码
         String actual = "HEAD".equals(method) ? "GET" : method;
-        List<Rule> found = new ArrayList<>(RULES.stream().filter(rule -> rule.covers(actual, path)).toList());
+        List<Rule> found = new ArrayList<>(REQUESTS.stream().filter(rule -> rule.covers(actual, path)).toList());
         if (signedIn) {
             Stream.of(ALL_CHANGES, ALL_CHANGES_DAY, ALL).filter(rule -> rule.covers(actual, path)).forEach(found::add);
         }

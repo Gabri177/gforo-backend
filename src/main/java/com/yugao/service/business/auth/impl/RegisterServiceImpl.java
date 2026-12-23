@@ -22,7 +22,7 @@ import com.yugao.service.data.title.TitleService;
 import com.yugao.service.data.title.UserTitleService;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
-import com.yugao.service.limiter.EmailRateLimiter;
+import com.yugao.service.limiter.Limits;
 import com.yugao.service.validator.CaptchaValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,7 +42,7 @@ public class RegisterServiceImpl implements RegisterService {
     private final UserService userService;
     private final RedisService redisService;
     private final EmailBuilder emailBuilder;
-    private final EmailRateLimiter emailRateLimiter;
+    private final Limits limits;
     private final CaptchaValidator captchaValidator;
     private final CaptchaService captchaService;
     private final UserRoleService userRoleService;
@@ -66,7 +66,7 @@ public class RegisterServiceImpl implements RegisterService {
         User userDomain = UserConverter.toDomain(userRegisterDTO);
 
 
-        emailRateLimiter.check(userDomain.getEmail());
+        limits.mail(userDomain.getEmail());
         // 先保存到redis
         redisService.setObjectTemmporarilyByMinutes(
                 RedisKeyConstants.buildRegisterEmailIntervalKey(userDomain.getEmail()),

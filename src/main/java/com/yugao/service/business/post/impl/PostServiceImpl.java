@@ -7,6 +7,7 @@ import com.yugao.service.business.post.PollService;
 import com.yugao.service.business.community.ReplyNotifier;
 import com.yugao.service.business.community.Mentions;
 import com.yugao.service.business.community.ContentGuard;
+import com.yugao.service.limiter.Limits;
 import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.dto.post.NewPollDTO;
 import com.yugao.domain.user.User;
@@ -73,6 +74,7 @@ public class PostServiceImpl implements PostService {
     private final PostStream postStream;
     private final PollService pollService;
     private final ContentGuard contentGuard;
+    private final Limits limits;
     private final ReplyNotifier replyNotifier;
     private final Mentions mentions;
     private final CommunityMapper communityMapper;
@@ -103,14 +105,16 @@ public class PostServiceImpl implements PostService {
         PollService.check(poll);
         if (poll != null)
             contentGuard.words(poll.getOptions().toArray(String[]::new));
-        contentGuard.post(userId, newDiscussPostDTO.getTitle(), newDiscussPostDTO.getContent());
+        contentGuard.words(newDiscussPostDTO.getTitle(), newDiscussPostDTO.getContent());
+        String text = newDiscussPostDTO.getTitle() + "\n" + newDiscussPostDTO.getContent();
+        limits.post(userId, text);
         DiscussPost newDiscussPost = DiscussPostConverter.toDiscussPost(newDiscussPostDTO, userId);
         try {
             discussPostService.addDiscussPost(newDiscussPost);
             if (poll != null)
                 pollService.create(newDiscussPost.getId(), poll);
         } catch (RuntimeException e) {
-            contentGuard.forgetPost(userId, newDiscussPostDTO.getTitle(), newDiscussPostDTO.getContent());
+            limits.forgetPost(userId, text);
             if (newDiscussPost.getId() != null)
                 discussPostService.deleteDiscussPost(newDiscussPost.getId());
             throw e;

@@ -19,19 +19,19 @@ import org.springframework.web.util.UrlPathHelper;
 import java.io.IOException;
 import java.util.List;
 
-/** 按 {@link RequestLimits} 数次数，太快了就回 429，并告诉对方还要等几秒。排在认出是谁登录之后。 */
+/** 按 {@link LimitRules} 数次数，太快了就回 429，并告诉对方还要等几秒。排在认出是谁登录之后。 */
 @Slf4j
 @RequiredArgsConstructor
 public class RequestLimitFilter extends OncePerRequestFilter {
 
-    private final ActionLimiter limiter;
+    private final Limits limits;
     private final VisitorAddress visitorAddress;
     private final ObjectMapper objectMapper;
     private final UrlPathHelper paths = new UrlPathHelper();
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
-        ActionLimiter.Wait wait = limited(request);
+        Limits.Wait wait = limited(request);
         if (wait == null) {
             chain.doFilter(request, response);
             return;
@@ -42,17 +42,17 @@ public class RequestLimitFilter extends OncePerRequestFilter {
         response.getWriter().write(objectMapper.writeValueAsString(new ResultFormat(ResultCodeEnum.TOO_MANY_ACTIONS, wait)));
     }
 
-    private ActionLimiter.Wait limited(HttpServletRequest request) {
+    private Limits.Wait limited(HttpServletRequest request) {
         Authentication who = SecurityContextHolder.getContext().getAuthentication();
         Long userId = who != null && who.getPrincipal() instanceof LoginUser user ? user.getId() : null;
         // 用解码后的路径，不然把字母写成 %63 就绕过去了
-        List<ActionLimiter.Limit> limits = RequestLimits.of(request.getMethod(), paths.getPathWithinApplication(request), userId != null).stream()
-                .map(rule -> new ActionLimiter.Limit("api:" + rule.name(), rule.by() == RequestLimits.By.USER && userId != null ? "u" + userId : visitorAddress.of(request), rule.max(), rule.window()))
+        List<ActionLimiter.Limit> found = LimitRules.of(request.getMethod(), paths.getPathWithinApplication(request), userId != null).stream()
+                .map(rule -> new ActionLimiter.Limit("api:" + rule.name(), rule.by() == LimitRules.By.USER && userId != null ? "u" + userId : visitorAddress.of(request), rule.max(), rule.window()))
                 .toList();
-        if (limits.isEmpty())
+        if (found.isEmpty())
             return null;
         try {
-            return limiter.hit(limits);
+            return limits.request(found);
         } catch (DataAccessException e) {
             log.warn("Rate limits are unavailable: {}", e.getMessage());
             return null;

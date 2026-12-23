@@ -1,15 +1,13 @@
 package com.yugao.netty.dispatcher;
 
-import com.yugao.service.business.community.ContentGuard;
+import com.yugao.service.limiter.Limits;
 import com.yugao.mapper.system.CommunityMapper;
-import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.dto.chat.PrivateMessageDTO;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.WsMessageTypeEnum;
 import com.yugao.netty.util.WsUtil;
-import com.yugao.service.base.RedisService;
 import com.yugao.service.data.chat.PrivateChatSessionService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.util.serialize.SerializeUtil;
@@ -28,8 +26,7 @@ public class ChatMessageDispatcher {
     private final WsUtil wsUtil;
     private final EventHandler eventHandler;
     private final CommunityMapper communityMapper;
-    private final ContentGuard contentGuard;
-    private final RedisService redisService;
+    private final Limits limits;
     private final PrivateChatSessionService privateChatSessionService;
 
     // 和前端输入框的上限一致
@@ -61,24 +58,16 @@ public class ChatMessageDispatcher {
             return;
         }
         try {
-            contentGuard.message(senderId);
+            limits.message(senderId);
         } catch (BusinessException e) {
             wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_TOO_FAST, SerializeUtil.toJson(e.getData()));
             return;
         }
 
-        String key1 = RedisKeyConstants.buildChatLimitedKey(senderId, receiverId);
-        String key2 = RedisKeyConstants.buildChatLimitedKey(receiverId, senderId);
-        if (redisService.hasKey(key1)) {
-            redisService.increment(key1, 1);
-            int val = Integer.parseInt(redisService.get(key1));
-            if (val > 3) {
-                wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_LIMIT, null);
-                return ; // 超过限制，发送限制消息
-            }
+        if (!limits.mayMessage(senderId, receiverId)) {
+            wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_LIMIT, null);
+            return;
         }
-        // 我回了话，对方就不用再等了
-        redisService.delete(key2);
 
         message.setSenderId(senderId);
         message.setSessionId(session.getId());

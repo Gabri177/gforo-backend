@@ -3,7 +3,7 @@ package com.yugao.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.SecurityWhiteListConstants;
 import com.yugao.filter.JwtAuthenticationFilter;
-import com.yugao.service.limiter.ActionLimiter;
+import com.yugao.service.limiter.Limits;
 import com.yugao.service.limiter.RequestLimitFilter;
 import com.yugao.service.limiter.VisitorAddress;
 import org.springframework.context.annotation.Bean;
@@ -25,9 +25,9 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RequestLimitFilter requestLimitFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, ActionLimiter actionLimiter, VisitorAddress visitorAddress, ObjectMapper objectMapper) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, Limits limits, VisitorAddress visitorAddress, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-        this.requestLimitFilter = new RequestLimitFilter(actionLimiter, visitorAddress, objectMapper);
+        this.requestLimitFilter = new RequestLimitFilter(limits, visitorAddress, objectMapper);
     }
 
     @Bean

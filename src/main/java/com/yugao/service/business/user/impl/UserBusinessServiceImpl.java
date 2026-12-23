@@ -31,7 +31,7 @@ import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.service.handler.TokenHandler;
 import com.yugao.service.handler.UserHandler;
-import com.yugao.service.limiter.EmailRateLimiter;
+import com.yugao.service.limiter.Limits;
 import com.yugao.service.validator.CaptchaValidator;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.util.security.PasswordUtil;
@@ -61,7 +61,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
     private final ContentGuard contentGuard;
     private final UserService userService;
     private final UserValidator userValidator;
-    private final EmailRateLimiter emailRateLimiter;
+    private final Limits limits;
     private final EmailBuilder emailBuilder;
     private final DiscussPostService discussPostService;
     private final CommentService commentService;
@@ -131,7 +131,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
         userValidator.validateEmailChangeInterval(currentUserId);
-        emailRateLimiter.check(userVerifyEmailDTO.getEmail());
+        limits.mail(userVerifyEmailDTO.getEmail());
         User user = userService.getUserByEmail(userVerifyEmailDTO.getEmail());
         if (user != null)
             throw new BusinessException(ResultCodeEnum.EMAIL_ALERADY_REGISTERED);

@@ -1,7 +1,6 @@
 package com.yugao.service.business.chat.impl;
 
 import com.yugao.mapper.system.CommunityMapper;
-import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.domain.chat.UserChatSession;
@@ -10,9 +9,8 @@ import com.yugao.dto.chat.ChatSessionDTO;
 import com.yugao.converter.UserConverter;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
-import com.yugao.service.base.RedisService;
 import com.yugao.service.business.chat.ChatService;
-import com.yugao.service.business.community.ContentGuard;
+import com.yugao.service.limiter.Limits;
 import com.yugao.service.data.chat.PrivateChatSessionService;
 import com.yugao.service.data.chat.PrivateMessageService;
 import com.yugao.service.data.chat.UserChatSessionService;
@@ -31,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,12 +38,11 @@ public class ChatServiceImpl implements ChatService {
     private final PrivateChatSessionService privateChatSessionService;
     private final UserChatSessionService userChatSessionService;
     private final PrivateMessageService privateMessageService;
-    private final RedisService redisService;
     private final UserService userService;
     private final UserValidator userValidator;
     private final EventHandler eventHandler;
     private final CommunityMapper communityMapper;
-    private final ContentGuard contentGuard;
+    private final Limits limits;
 
     @Override
     public List<ChatSessionDTO> getUserSessions() {
@@ -153,13 +149,9 @@ public class ChatServiceImpl implements ChatService {
         PrivateChatSession session = privateChatSessionService.getSession(fromUserId, targetUserId);
 
         if (session == null) {
-            contentGuard.newChat(fromUserId);
+            limits.startChat(fromUserId, targetUserId);
             session = privateChatSessionService.createSession(fromUserId, targetUserId);
             userChatSessionService.createUserChatSessionPair(session.getId(), fromUserId, targetUserId);
-            // 上次发过几条接着算，不然把聊天删掉再打开，又能多发 3 条
-            String key = RedisKeyConstants.buildChatLimitedKey(fromUserId, targetUserId);
-            String sent = redisService.get(key);
-            redisService.set(key, sent == null ? "0" : sent);
         }
 
     }
@@ -196,11 +188,8 @@ public class ChatServiceImpl implements ChatService {
         // 删除主会话（private_chat_session）
         privateChatSessionService.removeById(sessionId);
 
-        // 对方没回过话时已经发了几条，删掉聊天也还记着，过一周才忘掉
-        if (otherUserId != null) {
-            redisService.expire(RedisKeyConstants.buildChatLimitedKey(currentUserId, otherUserId), 7, TimeUnit.DAYS);
-            redisService.expire(RedisKeyConstants.buildChatLimitedKey(otherUserId, currentUserId), 7, TimeUnit.DAYS);
-        }
+        if (otherUserId != null)
+            limits.endChat(currentUserId, otherUserId);
 
         eventHandler.notifyDeleteSession(otherUserId, sessionId);
     }

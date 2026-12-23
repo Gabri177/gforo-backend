@@ -1,5 +1,6 @@
 package com.yugao.service.business.community;
 
+import com.yugao.service.limiter.LimitRules;
 import com.yugao.domain.system.SystemSetting;
 import com.yugao.dto.system.CommunitySettingDTO;
 import com.yugao.enums.ResultCodeEnum;
@@ -46,32 +47,32 @@ public class CommunitySettings {
 
     /** 每 10 分钟最多发几个帖子 */
     public int posts() {
-        return number(POSTS, 5);
+        return number(POSTS, LimitRules.POST.max());
     }
 
     /** 每分钟最多回复几条 */
     public int replies() {
-        return number(REPLIES, 10);
+        return number(REPLIES, LimitRules.REPLY.max());
     }
 
     /** 每分钟最多发几条私信 */
     public int messages() {
-        return number(MESSAGES, 20);
+        return number(MESSAGES, LimitRules.MESSAGE.max());
     }
 
     /** 一天最多发几个帖子 */
     public int dayPosts() {
-        return number(DAY_POSTS, 20);
+        return number(DAY_POSTS, LimitRules.POST_DAY.max());
     }
 
     /** 一天最多回复几条 */
     public int dayReplies() {
-        return number(DAY_REPLIES, 200);
+        return number(DAY_REPLIES, LimitRules.REPLY_DAY.max());
     }
 
     /** 一天最多发几条私信 */
     public int dayMessages() {
-        return number(DAY_MESSAGES, 300);
+        return number(DAY_MESSAGES, LimitRules.MESSAGE_DAY.max());
     }
 
     public List<String> words() {
