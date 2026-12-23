@@ -23,7 +23,7 @@ A community forum. This repository is the backend: Java 17 + Spring Boot, holdin
 | **砖**：论坛币，发言和被赞能得到，可以送人，也可以凑起来建新板块 | **Bricks**: the forum's coin, earned by taking part; tip others or pool them to open a new board |
 | **称号**：按经验升级或由管理员发，图案和动效能换，等级越高能传的文件越大 | **Titles**: earned by experience or given by admins; editable badges; higher levels can upload larger files |
 | **来往**：私信、关注、拉黑、通知、网页推送 | **People**: private messages, following, blocking, notifications, web push |
-| **管理**：板块和分类、公告、举报、用户、发砖、群发通知、发言限制、屏蔽词、社区规则 | **Admin**: boards and categories, announcements, reports, users, bricks, broadcasts, rate limits, blocked words, community rules |
+| **管理**：板块和分类、公告（能带帖子、排先后）、举报、用户、发砖、群发通知、发言限制、屏蔽词、社区规则 | **Admin**: boards and categories, announcements (with linked posts, reorderable), reports, users, bricks, broadcasts, rate limits, blocked words, community rules |
 
 ## 🚀 运行 | Getting started
 
@@ -128,7 +128,7 @@ Everything lives in `service/limiter`. All numbers are in one table, `LimitRules
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest,VisitorAddressTest'
+./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LayoutServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest,VisitorAddressTest'
 ```
 
 Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。

@@ -109,6 +109,7 @@ public enum ResultCodeEnum {
     CATEGORY_NAME_TAKEN(70043, "A category with this name already exists"),
     CATEGORY_NOT_FOUND(70044, "Category not found"),
     PUSH_NOT_SUPPORTED(70045, "This browser's push service is not supported"),
+    ANNOUNCEMENT_NOT_FOUND(70046, "Announcement not found"),
 
 
     // 系统异常

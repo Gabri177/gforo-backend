@@ -1,8 +1,10 @@
 package com.yugao.controller.layout;
 
 import com.yugao.dto.admin.AddCarouselDTO;
+import com.yugao.dto.admin.CarouselOrderDTO;
 import com.yugao.dto.admin.UpdateCarouselDTO;
 import com.yugao.result.ResultFormat;
+import com.yugao.result.ResultResponse;
 import com.yugao.service.business.layout.LayoutService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +22,7 @@ public class LayoutController {
     @GetMapping
     public ResponseEntity<ResultFormat> getCarousel(){
 
-        return layoutService.getAllCarousels();
+        return ResultResponse.success(layoutService.getAllCarousels());
     }
 
     @PreAuthorize("hasAnyAuthority('carousel:update:any')")
@@ -29,7 +31,8 @@ public class LayoutController {
             @Validated @RequestBody UpdateCarouselDTO updateCarouselDTO
             ){
 
-        return layoutService.updateCarousel(updateCarouselDTO);
+        layoutService.updateCarousel(updateCarouselDTO);
+        return ResultResponse.success(null);
     }
 
     @PreAuthorize("hasAnyAuthority('carousel:add:any')")
@@ -38,7 +41,8 @@ public class LayoutController {
             @Validated @RequestBody AddCarouselDTO addCarouselDTO
     ){
 
-        return layoutService.addCarousel(addCarouselDTO);
+        layoutService.addCarousel(addCarouselDTO);
+        return ResultResponse.success(null);
     }
 
     @PreAuthorize("hasAnyAuthority('carousel:delete:any')")
@@ -47,6 +51,17 @@ public class LayoutController {
             @PathVariable(value = "id") Long id
     ){
 
-        return layoutService.deleteCarousel(id);
+        layoutService.deleteCarousel(id);
+        return ResultResponse.success(null);
+    }
+
+    @PreAuthorize("hasAnyAuthority('carousel:update:any')")
+    @PutMapping("/carousel/order")
+    public ResponseEntity<ResultFormat> sortCarousels(
+            @Validated @RequestBody CarouselOrderDTO carouselOrderDTO
+    ){
+
+        layoutService.sortCarousels(carouselOrderDTO.getIds());
+        return ResultResponse.success(null);
     }
 }
