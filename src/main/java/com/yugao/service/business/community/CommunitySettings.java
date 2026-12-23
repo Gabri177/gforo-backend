@@ -20,6 +20,9 @@ public class CommunitySettings {
     public static final String POSTS = "community.limit.posts";
     public static final String REPLIES = "community.limit.replies";
     public static final String MESSAGES = "community.limit.messages";
+    public static final String DAY_POSTS = "community.limit.day-posts";
+    public static final String DAY_REPLIES = "community.limit.day-replies";
+    public static final String DAY_MESSAGES = "community.limit.day-messages";
     public static final String WORDS = "community.words";
     public static final String RULES = "community.rules";
     public static final String PRIVACY = "community.privacy";
@@ -56,6 +59,21 @@ public class CommunitySettings {
         return number(MESSAGES, 20);
     }
 
+    /** 一天最多发几个帖子 */
+    public int dayPosts() {
+        return number(DAY_POSTS, 20);
+    }
+
+    /** 一天最多回复几条 */
+    public int dayReplies() {
+        return number(DAY_REPLIES, 200);
+    }
+
+    /** 一天最多发几条私信 */
+    public int dayMessages() {
+        return number(DAY_MESSAGES, 300);
+    }
+
     public List<String> words() {
         return text(WORDS).lines().map(String::trim).filter(line -> !line.isEmpty()).distinct().toList();
     }
@@ -77,6 +95,9 @@ public class CommunitySettings {
         dto.setPosts(posts());
         dto.setReplies(replies());
         dto.setMessages(messages());
+        dto.setDayPosts(dayPosts());
+        dto.setDayReplies(dayReplies());
+        dto.setDayMessages(dayMessages());
         dto.setWords(String.join("\n", words()));
         dto.setRules(text(RULES));
         dto.setPrivacy(text(PRIVACY));
@@ -88,6 +109,9 @@ public class CommunitySettings {
         mapper.upsert(POSTS, dto.getPosts().toString(), operatorId);
         mapper.upsert(REPLIES, dto.getReplies().toString(), operatorId);
         mapper.upsert(MESSAGES, dto.getMessages().toString(), operatorId);
+        mapper.upsert(DAY_POSTS, dto.getDayPosts().toString(), operatorId);
+        mapper.upsert(DAY_REPLIES, dto.getDayReplies().toString(), operatorId);
+        mapper.upsert(DAY_MESSAGES, dto.getDayMessages().toString(), operatorId);
         mapper.upsert(WORDS, dto.getWords().lines().map(String::trim).filter(line -> !line.isEmpty())
                 .distinct().collect(Collectors.joining("\n")), operatorId);
         mapper.upsert(RULES, dto.getRules().trim(), operatorId);

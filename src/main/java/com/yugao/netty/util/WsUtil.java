@@ -26,8 +26,7 @@ public class WsUtil {
         for (Channel ch : channels) {
             if (ch != null && ch.isActive()) {
                 sendMsg(ch, type.getCode(), content);
-                System.out.println("✅ 发送消息成功，通道活跃" +
-                        "，消息内容：" + content);
+                System.out.println("✅ 发送消息成功，通道活跃");
             } else {
                 System.out.println("❌ 发送消息失败，通道不活跃");
             }
@@ -44,8 +43,7 @@ public class WsUtil {
         for (Channel ch : chs) {
             if (ch != null && ch.isActive()) {
                 sendMsg(ch, type.getCode(), content);
-                System.out.println("✅ 发送消息成功，通道活跃" +
-                        "，消息内容：" + content);
+                System.out.println("✅ 发送消息成功，通道活跃");
             } else {
                 System.out.println("❌ 发送消息失败，通道不活跃");
             }

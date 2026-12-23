@@ -14,6 +14,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketServerHandshaker;
 import io.netty.handler.codec.http.websocketx.WebSocketServerHandshakerFactory;
 import io.netty.util.AttributeKey;
 import io.netty.util.CharsetUtil;
+import com.yugao.service.limiter.ActionLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Optional;
+import java.time.Duration;
 
 @Component
 @Scope("prototype") // 每次请求创建新的实例
@@ -30,6 +32,7 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
     private final ChannelRegistry channelRegistry;
     private final JwtUtil jwtUtil;
     private final SessionService sessionService;
+    private final ActionLimiter limiter;
 
 
     @Override
@@ -57,6 +60,11 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
             // Unauthorized
         } else if (!sessionService.isDeviceSessionExist(Long.parseLong(userId), deviceId)){
             sendResponse(ctx, ResultCodeEnum.REFRESHMENT_EXPIRED, HttpResponseStatus.UNAUTHORIZED);
+            return;
+        }
+
+        if (limiter.hit("socket", userId, WebSocketHandler.MAX_PER_MINUTE, Duration.ofMinutes(1)) > 0) {
+            sendResponse(ctx, ResultCodeEnum.TOO_MANY_ACTIONS, HttpResponseStatus.TOO_MANY_REQUESTS);
             return;
         }
 

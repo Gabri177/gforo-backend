@@ -25,9 +25,9 @@ class RequestLimitsTest {
 
     @Test
     void everythingAMemberChangesIsCounted() {
-        assertEquals(List.of("react", "all-changes", "all"), names("POST", "/api/like/post/1", true));
-        assertEquals(List.of("tip", "all-changes", "all"), names("POST", "/api/board-proposal/3/back", true));
-        assertEquals(List.of("all-changes", "all"), names("PUT", "/api/notification/1", true));
+        assertEquals(List.of("react", "react-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/like/post/1", true));
+        assertEquals(List.of("tip", "tip-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/board-proposal/3/back", true));
+        assertEquals(List.of("all-changes", "all-changes-day", "all"), names("PUT", "/api/notification/1", true));
         assertEquals(List.of("all"), names("GET", "/api/post/feed", true));
     }
 
@@ -35,6 +35,6 @@ class RequestLimitsTest {
     void piecesOfBigFilesAreNotCounted() {
         assertTrue(names("PUT", "/api/file/pieces/abc", true).isEmpty());
         assertTrue(names("GET", "/api/file/raw/abc.mp4", true).isEmpty());
-        assertEquals(List.of("upload", "all-changes", "all"), names("POST", "/api/file/pieces", true));
+        assertEquals(List.of("upload", "upload-day", "all-changes", "all-changes-day", "all"), names("POST", "/api/file/pieces", true));
     }
 }

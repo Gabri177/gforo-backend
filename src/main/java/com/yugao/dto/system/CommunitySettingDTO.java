@@ -18,6 +18,15 @@ public class CommunitySettingDTO {
     @NotNull @Min(1) @Max(1000)
     private Integer messages; // 每分钟最多发几条私信
 
+    @NotNull @Min(1) @Max(10000)
+    private Integer dayPosts; // 一天最多发几个帖子
+
+    @NotNull @Min(1) @Max(10000)
+    private Integer dayReplies; // 一天最多回复几条
+
+    @NotNull @Min(1) @Max(10000)
+    private Integer dayMessages; // 一天最多发几条私信
+
     @NotNull @Size(max = 10000)
     private String words; // 过滤词，一行一个
 

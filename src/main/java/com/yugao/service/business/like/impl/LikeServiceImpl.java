@@ -19,9 +19,12 @@ import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.business.title.TitleBusinessService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.util.security.SecurityUtils;
+import com.yugao.service.limiter.ActionLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
@@ -32,7 +35,13 @@ public class LikeServiceImpl implements LikeService {
     private final CommentService commentService;
     private final EventHandler eventHandler;
     private final BrickReward brickReward;
+    private final ActionLimiter limiter;
     private final TitleBusinessService titleBusinessService;
+
+    /** 取消了又点，一周内不再通知，不然来回点就能一直打扰对方。 */
+    private boolean firstLike(Long userId, String type, Long targetId) {
+        return limiter.first("like-notice", userId + ":" + type + ":" + targetId, Duration.ofDays(7));
+    }
 
     private void incrPostLike(Long postId){
         String key = RedisKeyConstants.buildLikeKeyWithTargetId(postId, LikeTypeEnum.POST);
@@ -97,7 +106,8 @@ public class LikeServiceImpl implements LikeService {
             // TODO: 可能要优化
             titleBusinessService.addExp(targetUserId, 1, "被点赞帖子", EntityTypeEnum.POST, postId);
             // 通知用户
-            eventHandler.notifyLike(targetUserId, postId, true);
+            if (firstLike(userId, "post", postId))
+                eventHandler.notifyLike(targetUserId, postId, true);
             brickReward.postLiked(post, userId);
         }
 
@@ -133,7 +143,8 @@ public class LikeServiceImpl implements LikeService {
 
             titleBusinessService.addExp(targetUserId, 1, "被点赞评论", EntityTypeEnum.COMMENT, commentId);
             // 通知用户
-            eventHandler.notifyLike(targetUserId, commentId, false);
+            if (firstLike(userId, "comment", commentId))
+                eventHandler.notifyLike(targetUserId, commentId, false);
             brickReward.commentLiked(comment, userId);
         }
         return ResultResponse.success(null);

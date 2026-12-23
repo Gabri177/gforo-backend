@@ -105,7 +105,6 @@ public class EventConsumer {
                         toUserId.toString(), WsMessageTypeEnum.DELETE_SESSION, sessionId);
                 break;
             case KafkaEventType.SAVE_PRIVATE_MESSAGE:
-                System.out.println("Received event: " + event);
                 PrivateMessage msg = event.getPayloadAs(PrivateMessage.class, objectMapper);
                 if (msg == null)
                     return;

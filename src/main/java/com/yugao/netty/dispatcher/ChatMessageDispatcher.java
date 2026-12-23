@@ -6,6 +6,7 @@ import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.dto.chat.PrivateMessageDTO;
+import com.yugao.exception.BusinessException;
 import com.yugao.enums.WsMessageTypeEnum;
 import com.yugao.netty.util.WsUtil;
 import com.yugao.service.base.RedisService;
@@ -59,8 +60,10 @@ public class ChatMessageDispatcher {
             wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_BLOCKED, null);
             return;
         }
-        if (contentGuard.message(senderId) > 0) {
-            wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_TOO_FAST, null);
+        try {
+            contentGuard.message(senderId);
+        } catch (BusinessException e) {
+            wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_TOO_FAST, SerializeUtil.toJson(e.getData()));
             return;
         }
 
@@ -73,9 +76,9 @@ public class ChatMessageDispatcher {
                 wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_LIMIT, null);
                 return ; // 超过限制，发送限制消息
             }
-        } else if (redisService.hasKey(key2)) {
-            redisService.delete(key2);
         }
+        // 我回了话，对方就不用再等了
+        redisService.delete(key2);
 
         message.setSenderId(senderId);
         message.setSessionId(session.getId());
