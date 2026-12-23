@@ -69,6 +69,9 @@ Then open <http://localhost:3000>.
 注册激活和找回密码要发邮件。用超级管理员登录网站，到 `/admin/settings/mail` 填写并测试，不用改配置文件。
 Sign-up and password reset send email. Sign in as the super admin and fill it in at `/admin/settings/mail`; no config file needed.
 
+邮件的样子和文字在 `EmailBuilder.java`，按请求里的 `Accept-Language` 发中文或英文，没带就发中文。
+The look and wording live in `EmailBuilder.java`; the language follows `Accept-Language` and defaults to Chinese.
+
 ## 🔒 正式上线前 | Before going live
 
 仓库里的密码和密钥都是示例，谁都看得到，上线前一定要换。

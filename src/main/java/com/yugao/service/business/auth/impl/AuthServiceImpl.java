@@ -80,10 +80,10 @@ public class AuthServiceImpl implements AuthService {
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.FORGET_PASSWORD,
                 owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));
-        String html = emailBuilder.buildSixCodeVerifyHtml(code);
+        EmailBuilder.Mail mail = emailBuilder.resetPassword(code);
 
         // 将邮件发送的事件放入Kafka队列
-        eventHandler.sendHtmlEmail(user.getEmail(), "GForo: Reset Password", html,
+        eventHandler.sendHtmlEmail(user.getEmail(), mail.subject(), mail.html(),
                 KafkaEventType.FORGET_PASSWORD);
         return ResultResponse.success(null);
     }

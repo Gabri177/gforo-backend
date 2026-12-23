@@ -138,12 +138,12 @@ public class UserBusinessServiceImpl implements UserBusinessService {
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.CHANGE_EMAIL,
                 userVerifyEmailDTO.getEmail());
-        String html = emailBuilder.buildSixCodeVerifyHtml(code);
+        EmailBuilder.Mail mail = emailBuilder.changeEmail(code);
         // 将事件发送到Kafka 异步消费
         eventHandler.sendHtmlEmail(
                 userVerifyEmailDTO.getEmail(),
-                "GForo: Change Email",
-                html,
+                mail.subject(),
+                mail.html(),
                 KafkaEventType.CHANGE_EMAIL
         );
 

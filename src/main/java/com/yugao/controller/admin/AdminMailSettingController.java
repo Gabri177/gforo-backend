@@ -5,6 +5,7 @@ import com.yugao.dto.system.UpdateMailSettingDTO;
 import com.yugao.exception.BusinessException;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
+import com.yugao.service.builder.EmailBuilder;
 import com.yugao.service.business.system.MailSettingService;
 import com.yugao.util.mail.MailClientUtil;
 import com.yugao.util.security.SecurityUtils;
@@ -26,6 +27,7 @@ public class AdminMailSettingController {
 
     private final MailSettingService mailSettingService;
     private final MailClientUtil mailClient;
+    private final EmailBuilder emailBuilder;
 
     @GetMapping
     public ResponseEntity<ResultFormat> getSetting() {
@@ -44,8 +46,8 @@ public class AdminMailSettingController {
     @PostMapping("/test")
     public ResponseEntity<ResultFormat> sendTestMail(@Validated @RequestBody TestMailDTO dto) {
         try {
-            mailClient.sendOrThrow(dto.getTo(), "GForo test email",
-                    "<p>Your GForo mail settings work.</p><p>GForo 邮箱设置可以正常使用。</p>", true);
+            EmailBuilder.Mail mail = emailBuilder.test();
+            mailClient.sendOrThrow(dto.getTo(), mail.subject(), mail.html(), true);
             return ResultResponse.success(new MailTestResultVO(true, null));
         } catch (BusinessException e) {
             throw e;

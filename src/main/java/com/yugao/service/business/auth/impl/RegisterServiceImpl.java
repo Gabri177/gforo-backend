@@ -79,13 +79,13 @@ public class RegisterServiceImpl implements RegisterService {
                 RedisKeyConstants.ACTIVATE_ACCOUNT ,
                 userDomain.getEmail());
         String link = emailBuilder.buildActivationLink(userDomain.getEmail(), code);
-        String html = emailBuilder.buildSixCodeVerifyHtml(code, link);
+        EmailBuilder.Mail mail = emailBuilder.activation(code, link);
 
         // 将事件发送到Kafka 异步消费
         eventHandler.sendHtmlEmail(
                 userDomain.getEmail(),
-                "GForo: Active Account",
-                html,
+                mail.subject(),
+                mail.html(),
                 KafkaEventType.REGISTER_ACCOUNT);
 
         return ResultResponse.success(null);
