@@ -1,293 +1,139 @@
-# 🌟 Gforo - Forum Project Deployment Guide | Gforo 论坛项目部署指南
+# 🌟 Gforo
 
-This guide helps you set up and run the Gforo forum project including backend, database, Redis, Kafka, and frontend locally.  
-本指南将帮助你本地部署并运行 Gforo 论坛项目，包括后端、数据库、Redis、Kafka 和前端部分。
+一个大家一起盖楼的论坛。这个仓库是后端：Java 17 + Spring Boot，负责数据、权限和全部业务。网站页面在另一个项目 `gforo-web`（Next.js）里。
 
----
-## 🛠 Deployment Instructions | 部署说明
+A community forum. This repository is the backend: Java 17 + Spring Boot, holding the data, permissions and business logic. The site itself lives in a separate project, `gforo-web` (Next.js).
 
-### 📦 Backend + Infrastructure Setup | 后端与基础设施配置
-<img width="714" alt="iShot_2025-05-28_02 00 21" src="https://github.com/user-attachments/assets/e967597e-0fec-417d-aebd-900c4e48cf1d" />
-<img width="598" alt="iShot_2025-05-28_02 00 42" src="https://github.com/user-attachments/assets/6b09ead6-30d2-4b4a-aeb7-0685ada328d0" />
+![帖子和投票 | A post with a poll](docs/desktop-post.jpg)
 
-#### English
-1. Ensure [Docker](https://www.docker.com/products/docker-desktop) and [Docker Compose](https://docs.docker.com/compose/) are installed.
-2. ⚠️ **If you plan to use email verification, edit `application.yml` first:**
-   - Update the `spring.mail` section with your **SMTP server**, email, and password (e.g. for Gmail use `smtp.gmail.com`, port `587`).
-3. Navigate to the project root:
-   ```bash
-   git clone https://github.com/Gabri177/gforo-backend.git
-   cd gforo-backend
-   ```
-4. Build the backend jar:
-   ```bash
-   ./mvnw -DskipTests package
-   ```
-5. Start all backend and infrastructure services:
-   ```bash
-   docker compose up -d
-   ```
-6. The backend will start and listen on port `80` by default.
+<details>
+<summary>更多截图 | More screenshots</summary>
 
-#### 中文
-1. 请确保已安装 [Docker](https://www.docker.com/products/docker-desktop) 和 [Docker Compose](https://docs.docker.com/compose/)。
-2. ⚠️ **如果需要使用邮箱验证功能，请先修改 `application.yml` 配置文件：**
-   - 在 `spring.mail` 下配置你自己的 **SMTP 邮件服务器**、邮箱账号及密码（例如使用 Gmail：`smtp.gmail.com`，端口 `587`）。
-3. 进入项目根目录：
-   ```bash
-   git clone https://github.com/Gabri177/gforo-backend.git
-   cd gforo-backend
-   ```
-4. 先构建后端 jar：
-   ```bash
-   ./mvnw -DskipTests package
-   ```
-5. 启动后端与基础设施容器：
-   ```bash
-   docker compose up -d
-   ```
-6. 默认后端服务监听 `80` 端口。
+![板块 | Boards](docs/desktop-boards.jpg)
+![手机 | On a phone](docs/phone.jpg)
 
----
+</details>
 
-### 💻 Frontend Setup | 前端部署
+## ✨ 功能 | Features
 
-#### English
-1. Clone the frontend project to your local machine:
-   ```bash
-   git clone https://github.com/Gabri177/gforo-frontend.git
-   ```
-2. Replace the default frontend environment configuration:
-   ```bash
-   cp ./frontend.env.development ./gforo-frontend/.env.development
-   ```
-3. Navigate to the frontend directory and run the dev server:
-   ```bash
-   cd ./gforo-frontend
-   npm install
-   npm run dev
-   ```
+| 中文 | English |
+|---|---|
+| **发帖和盖楼**：Markdown、图片、视频、附件、投票、@人、收藏、分享 | **Posts and replies**: Markdown, pictures, video, files, polls, mentions, favourites, sharing |
+| **看帖**：按最新回复、最新发帖或最热排，新帖实时提醒，帖子和回复都能搜 | **Reading**: sort by latest reply, newest or most liked; live notice of new posts; search in posts and replies |
+| **砖**：论坛币，发言和被赞能得到，可以送人，也可以凑起来建新板块 | **Bricks**: the forum's coin, earned by taking part; tip others or pool them to open a new board |
+| **称号**：按经验升级或由管理员发，图案和动效能换，等级越高能传的文件越大 | **Titles**: earned by experience or given by admins; editable badges; higher levels can upload larger files |
+| **来往**：私信、关注、拉黑、通知、网页推送 | **People**: private messages, following, blocking, notifications, web push |
+| **管理**：板块和分类、公告、举报、用户、发砖、群发通知、发言限制、屏蔽词、社区规则 | **Admin**: boards and categories, announcements, reports, users, bricks, broadcasts, rate limits, blocked words, community rules |
 
-#### 中文
-1. 克隆前端项目到本地：
-   ```bash
-   git clone https://github.com/Gabri177/gforo-frontend.git
-   ```
-2. 替换默认的前端环境变量配置文件：
-   ```bash
-   cp ./frontend.env.development ./gforo-frontend/.env.development
-   ```
-3. 进入前端目录并运行开发服务器：
-   ```bash
-   cd ./gforo-frontend
-   npm install
-   npm run dev
-   ```
+## 🚀 运行 | Getting started
 
+需要 [Docker](https://www.docker.com/products/docker-desktop)（带 Compose）、JDK 17，运行网站还要 Node 20.9 以上。
+You need [Docker](https://www.docker.com/products/docker-desktop) with Compose, JDK 17, and Node 20.9 or later for the site.
 
-## ✅ Done! | 部署完成！
+**1. 下载 | Get the code**（新版在 `gforo-next` 分支 | the new version is on the `gforo-next` branch）
 
-#### English
-Your application will be running at:  
-**http://localhost:5173**
-
-#### 中文
-你的应用将运行在：  
-**http://localhost:5173**
-
----
-
-# 🧱 Gforo Project Architecture Overview | Gforo 项目架构概览
-
-## 📘 Project Description | 项目简介
-
-Gforo is a modular community forum system built with Spring Boot. It features real-time WebSocket chat, role/permission management, experience-based titles, Kafka messaging, Redis caching, Elasticsearch-based search, and a frontend written in Vue3 + Element Plus with dynamic module loading and permission control.  
-Gforo 是一个基于 Spring Boot 构建的社区论坛系统，支持模块化开发、前后台分离，集成了 WebSocket 实时通信、权限管理、经验值系统、Kafka 消息队列、Redis 缓存、Elasticsearch 搜索等功能。前端使用 Vue3 + Element Plus，支持动态模块加载和权限控制。
-
----
-
-## 🧩 Module Overview | 模块构成
-
-| Module | Description (English) | 描述（中文） |
-|--------|------------------------|--------------|
-| `auth` | Authentication & Account Activation | 登录注册、邮箱验证、忘记密码流程 |
-| `user` | User Profile, Level, Exp System | 用户信息、用户等级、经验变动、修改资料等 |
-| `post` | Post Management | 发帖、分页加载、详情查看 |
-| `comment` | Nested Comments | 评论与子评论嵌套结构、分页加载 |
-| `like` | Like System | 点赞功能（帖子/评论）|
-| `notification` | Notification System | 系统与互动通知（点赞/评论/私信）|
-| `title` | Title System Based on Experience | 经验称号系统、自动授予称号、用户称号管理 |
-| `report` | Report & Moderation | 举报功能、后台处理、忽略等操作 |
-| `permission` | Role-Based Access Control | 角色权限系统、论坛管理员控制板块权限 |
-| `chat` | Private Messaging via WebSocket | 私信系统，基于 Netty WebSocket 实现 |
-| `layout` | Homepage Layout Elements | 首页轮播图配置等页面组件 |
-| `statistic` | User Activity Statistics | 活跃用户统计、日/月度趋势分析 |
-| `search` | Post Search Engine | 基于 Elasticsearch 的帖子搜索 |
-
----
-
-## 🏗️ Backend Layered Structure | 后端分层结构
-
-```
-src
-└── main
-    ├── java/com/yugao
-    │   ├── config             → Configurations (Kafka, Redis, Security) | 配置模块
-    │   ├── controller         → REST API Controllers | 控制器层
-    │   ├── service
-    │   │   ├── business       → Core Business Logic | 业务逻辑
-    │   │   └── data           → Data Access Services | 数据访问
-    │   ├── mapper             → MyBatis-Plus Mappers | Mapper 接口
-    │   ├── domain             → Entity Models | 实体类
-    │   ├── dto / vo           → Request / Response Models | 请求 / 响应对象
-    │   ├── converter          → DTO <-> Entity <-> VO Converters | 数据转换器
-    │   ├── netty              → WebSocket Communication | 实时通信模块
-    │   ├── event              → Kafka Producer/Consumer | 事件模块
-    │   ├── enums / constants  → Enums & Constants | 枚举与常量
-    │   ├── exception / result → Error Handling & Response Wrapping | 异常处理
-    │   ├── util / validator   → Utils & Custom Validators | 工具类与校验器
-    │   └── security           → Security User Context | 安全认证上下文
-    └── resources
-        ├── application.yml
-        └── templates / static
+```bash
+git clone -b gforo-next https://github.com/Gabri177/gforo-backend.git
+cd gforo-backend
 ```
 
----
+**2. 放好 `init.sql` | Add `init.sql`**
 
-## 🔐 Permission & Authentication System | 权限与认证机制设计
+仓库里不带建表用的初始数据。先把 `init.sql` 放到 `docker-compose.yml` 旁边，再做后面的步骤，不然数据库是空的，后端启动不了。之后的表结构变化由后端启动时自动更新（`src/main/resources/db/migration`）。
 
-### 🧩 Fine-Grained Role-Based Access Control (RBAC) | 多权限细分设计（四表分离）
+The initial database is not in this repository. Put your `init.sql` next to `docker-compose.yml` first: without it the database is empty and the backend cannot start. Later schema changes are applied automatically at startup.
 
-The system adopts a fine-grained RBAC model with four tables to manage user access.  
-系统采用细粒度权限控制模型，通过四张核心表实现用户权限管理。
+**3. 构建并启动 | Build and start**
 
-| Table | English | 中文 |
-|-------|---------|------|
-| `permission` | Permission resource registry | 权限资源表（按钮、菜单、接口）|
-| `role` | Role types: admin, moderator, user | 角色表（管理员、版主、普通用户）|
-| `role_permission` | Role-permission mapping | 角色与权限的关联关系 |
-| `user_role` | User-role mapping | 用户与角色的关联关系 |
+```bash
+./mvnw -DskipTests package
+docker compose up -d
+```
 
-### ✅ Supported Features | 支持功能
+接口在 `http://localhost/api`。打开 <http://localhost/api/board> 能看到板块数据，就说明好了。
+The API is at `http://localhost/api`. If <http://localhost/api/board> returns the boards, it works.
 
-- Custom role/permission configuration by admin  
-  管理员自定义角色与权限组合
-- Board-specific moderator permissions  
-  可扩展板块管理权限（每个板块设版主）
-- `@PreAuthorize` annotations on controller methods  
-  接口使用 `@PreAuthorize` 进行权限控制
-- Dynamic frontend rendering based on permissions  
-  支持前端按钮权限动态渲染
+**4. 启动网站 | Start the site**（在 `gforo-web` 里 | in `gforo-web`）
 
----
+```bash
+npm install
+npm run build
+GFORO_WS_BASE=ws://localhost/ws npm start
+```
 
-### 🪪 Two-Token Authentication Strategy | 双令牌身份认证机制
+然后打开 <http://localhost:3000>。
+Then open <http://localhost:3000>.
 
-The system uses Access + Refresh tokens, validated via JWT and managed with Redis.  
-系统采用 Access Token + Refresh Token 双令牌机制，结合 Redis 会话控制。
+**5. 设置发件邮箱 | Set up email**
 
-| Token Type | Purpose | 说明 |
-|------------|---------|------|
-| Access Token | Short-lived (e.g. 30 min), used for API access | 有效期短，用于接口访问 |
-| Refresh Token | Longer-lived (e.g. 7 days), used to renew access token | 有效期长，用于刷新 |
-| Redis Session | Stores device/session info | Redis记录设备登录状态 |
+注册激活和找回密码要发邮件。用超级管理员登录网站，到 `/admin/settings/mail` 填写并测试，不用改配置文件。
+Sign-up and password reset send email. Sign in as the super admin and fill it in at `/admin/settings/mail`; no config file needed.
 
-### 🔁 Flow | 登录流程
+## 🔒 正式上线前 | Before going live
 
-1. Issue access + refresh tokens after login  
-   登录成功后发放双令牌  
-2. Access token used for API calls  
-   后续接口携带 access token  
-3. If expired, use refresh token to get new one  
-   过期后通过 refresh token 获取新令牌  
-4. Redis controls max session/device count  
-   Redis 控制最多同时登录设备数  
+仓库里的密码和密钥都是示例，谁都看得到，上线前一定要换。
+The passwords and keys in this repository are public examples. Change every one of them.
 
-### 🛠 Technical Implementation | 技术细节
+| 要做的 To do | 在哪里 Where |
+|---|---|
+| 换登录密钥 Sign-in key | 给 `gforo-backend` 加环境变量 `JWT_SECRETKEY`，值用 `openssl rand -base64 48` 生成 · set `JWT_SECRETKEY` on `gforo-backend` |
+| 换数据库密码 MySQL password | `docker-compose.yml` 的 `MYSQL_ROOT_PASSWORD` 和 mysql 的 healthcheck，再给 `gforo-backend` 加 `SPRING_DATASOURCE_PASSWORD`。只对第一次启动有效，已经有数据的要先在 MySQL 里改 · only applies to a new database |
+| 换 Redis 密码 Redis password | `docker-compose.yml` 里有三处：`--requirepass`、healthcheck、`SPRING_DATA_REDIS_PASSWORD` · three places |
+| 填网站网址 Site address | 给 `gforo-backend` 加 `FRONTEND_URL`，如 `https://example.com`。激活邮件里的链接用它，不填会指向 `http://localhost:5173` · used in activation emails |
+| 开 HTTPS | 放在网站前面。网页推送只有 HTTPS 能用；浏览器不直接连后端 · in front of the site; web push needs it |
+| 写联系方式 Contact | 后台“社区”页的隐私说明 · in the privacy text, admin → Community |
+| 异地备份 Off-site backup | 见下面的[备份与恢复](#backup) · see [Backups](#backup) |
 
-- JWT signing/validation via `JwtUtil`
-- Redis stores token sessions with expiration
-- `LoginUser` extends Spring Security's `UserDetails`
-- Refresh token handled automatically via filter
-
----
-
-### 📊 Flow Diagram | 认证流程示意图
+## 🧱 结构 | Architecture
 
 ```text
-[ User ] ⇄ [ Login API ]
-          ⇩ Access + Refresh Tokens
-       [ Frontend Stores Tokens ]
-             ⇅
-    [ API with Access Token ] ──▶ [ Spring Security ]
-                                └─▶ Validate JWT + Redis
-                                    ↳ Allow / Deny
-             ⇵
-     [ Refresh Token API ] ──▶ Refresh if access expired
+浏览器 Browser ──▶ gforo-web (Next.js) ──▶ nginx :80 ─┬─ /api ──▶ Spring Boot :8080
+                                                      └─ /ws  ──▶ Netty :8081（私信 messages）
+                          Spring Boot ──▶ MySQL · Redis · Kafka · Elasticsearch
 ```
 
----
+| 部分 Part | 用途 Used for |
+|---|---|
+| MySQL 8 + MyBatis-Plus + Flyway | 数据和表结构更新 · data and schema migrations |
+| Redis | 登录状态、验证码、限制次数、缓存 · sessions, captchas, rate limits, cache |
+| Kafka | 通知、经验和搜索数据的后台处理 · notifications, experience and search indexing |
+| Elasticsearch | 搜帖子 · post search |
+| SSE（`/api/post/stream`） | 新帖实时提醒 · live notice of new posts |
 
-## 🔬 Test Structure | 测试结构
+代码在 `src/main/java/com/yugao` | Code layout:
 
+```text
+controller        接口 REST endpoints
+service/business  业务逻辑，按功能分文件夹 business logic, one folder per feature
+service/data      数据访问 data access
+service/limiter   限制次数 rate limits
+mapper / domain   MyBatis-Plus 接口和实体 mappers and entities
+dto / vo          请求和返回的数据 request and response models
+event             Kafka 收发 Kafka producers and consumers
+netty             私信用的 WebSocket the WebSocket server for messages
 ```
-src/test/java/com/yugao
-├── controller          → Controller Tests | 控制层测试
-├── service             → Service & DAO Unit Tests | 服务层测试
-├── util / log          → Utility Tests | 工具类测试
-└── GforoApplicationTests.java → Full Integration Test | 启动测试
+
+**权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。
+Four tables, checked with `@PreAuthorize`; moderators can be limited to one board.
+
+**登录 Sign-in**：访问令牌 1 小时，刷新令牌 30 天，记录在 Redis 里。一个账号最多同时在 3 个地方登录。
+Access tokens last 1 hour and refresh tokens 30 days, tracked in Redis. An account can be signed in on 3 devices at once.
+
+## 🔬 测试 | Tests
+
+这几个不用启动别的服务 | These need nothing else running:
+
+```bash
+./mvnw test -Dtest='BrickServiceTest,ContentGuardTest,FileServiceTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest'
 ```
 
----
+Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。
+On Java newer than 22, add that flag as well or a few of them fail.
 
-## 🔧 Tech Stack | 技术栈
+其余的要先有 MySQL、Redis、Kafka 和 Elasticsearch。
+The rest need MySQL, Redis, Kafka and Elasticsearch.
 
-| Layer | Stack |
-|-------|-------|
-| Backend | Spring Boot, MyBatis-Plus, Spring Security |
-| Realtime | Netty WebSocket |
-| Messaging | Apache Kafka |
-| Cache | Redis |
-| Search | Elasticsearch |
-| Database | MySQL 8 |
-| Frontend | Vue 3, Vite, Element Plus, TailwindCSS |
-| Deployment | Docker + Docker Compose |
-
-
----
-
-## 🔗 Live Demo | 在线体验地址
-
-You can try out the deployed version of Gforo here:  
-你可以在以下地址体验已部署的 Gforo 论坛：
-
-🌐 **[https://foro.mistsiete.com/](https://foro.mistsiete.com/)**
-
-> ⚠️ Note: Some admin functionalities may be restricted in the demo version.  
-> ⚠️ 注意：线上演示版本部分管理功能可能受限。
-
-### 🧪 Admin Test Account | 管理员体验账号
-
-- **Username | 用户名**: `AdminUser`  
-- **Password | 密码**: `333333`
-
-
-## 📦 项目展示
-
-<img width="1339" alt="iShot_2025-05-25_04 14 37" src="https://github.com/user-attachments/assets/22f56f55-f354-48b7-b51d-edef327c2462" />
-<img width="1356" alt="iShot_2025-05-25_04 14 45" src="https://github.com/user-attachments/assets/236c515e-09c5-4f14-b3eb-288f6bfac171" />
-<img width="1393" alt="iShot_2025-05-25_04 14 55" src="https://github.com/user-attachments/assets/8919c936-3b7c-4c2f-9aba-6b28f198f22f" />
-<img width="1393" alt="iShot_2025-05-25_04 15 32" src="https://github.com/user-attachments/assets/fe145f84-3a8f-4a13-9f21-57ca971c70b5" />
-<img width="1393" alt="iShot_2025-05-25_04 16 06" src="https://github.com/user-attachments/assets/9435d6e7-144a-4319-ba68-b41b5b9ba4e7" />
-<img width="617" alt="iShot_2025-05-28_02 09 24" src="https://github.com/user-attachments/assets/e4db9365-71cb-43a4-98aa-0a415d433bd8" />
-<img width="1096" alt="iShot_2025-05-28_02 10 01" src="https://github.com/user-attachments/assets/4e0155b7-811b-4ccc-b0e6-39b1688c8f85" />
-<img width="1003" alt="iShot_2025-05-28_02 10 56" src="https://github.com/user-attachments/assets/6a03b291-5846-429d-8f7a-af8203dab082" />
-<img width="864" alt="iShot_2025-05-28_02 10 42" src="https://github.com/user-attachments/assets/9547cd90-cc2f-4d50-98f3-bf16e0ab4a18" />
-<img width="930" alt="iShot_2025-05-28_02 10 11" src="https://github.com/user-attachments/assets/a4eb049f-ae09-4880-95df-c5b4749abfcd" />
-<img width="1430" alt="iShot_2025-05-25_04 17 00" src="https://github.com/user-attachments/assets/7f795e14-b0a4-45ff-900a-c19393a65c1e" />
-<img width="1393" alt="iShot_2025-05-25_04 16 25" src="https://github.com/user-attachments/assets/e75d8e66-5597-4595-90f9-4887fa4aa2ee" />
-
----
+<a id="backup"></a>
 ## 💾 Backups | 备份与恢复
 
 `docker compose up -d` also starts a `backup` service. Every day at 04:00 it saves the database, uploaded files and the secret key into `./backups/`, and keeps 14 days.
