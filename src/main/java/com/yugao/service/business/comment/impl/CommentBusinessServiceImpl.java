@@ -1,5 +1,6 @@
 package com.yugao.service.business.comment.impl;
 
+import com.yugao.service.business.brick.BrickReward;
 import com.yugao.converter.CommentConverter;
 import com.yugao.domain.comment.Comment;
 import com.yugao.dto.comment.CommentToCommentDTO;
@@ -32,6 +33,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
     private final CommentService commentService;
     private final CommentValidator commentValidator;
     private final EventHandler eventHandler;
+    private final BrickReward brickReward;
 
     @Override
     public ResponseEntity<ResultFormat> addCommentToPost(CommentToPostDTO commentToPostDTO) {
@@ -41,6 +43,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
         commentValidator.check(newComment);
 //        System.out.println("addCommentToPost: " + newComment);
         commentService.addComment(newComment);
+        brickReward.replied(newComment);
 
         // 发送经验变动事件
         eventHandler.handleExpChange(currentUserId, EntityTypeEnum.COMMENT, newComment.getId(), 1);
@@ -58,6 +61,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
         commentValidator.check(newComment);
 //        System.out.println("addCommentToComment: " + newComment);
         commentService.addComment(newComment);
+        brickReward.replied(newComment);
 
         // 发送经验变动事件
         eventHandler.handleExpChange(currentUserId, EntityTypeEnum.COMMENT, newComment.getId(), 1);
@@ -77,6 +81,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
         if (!comment.getUserId().equals(currentUserId))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
         commentService.deleteComment(commentId);
+        brickReward.commentDeleted(commentId);
 
         // 发送经验变动事件
         eventHandler.handleExpChange(currentUserId, EntityTypeEnum.COMMENT, commentId, -1);

@@ -1,7 +1,6 @@
 package com.yugao.netty.handler;
 
 import com.yugao.domain.websocket.WsMessage;
-import com.yugao.dto.chat.PrivateMessageDTO;
 import com.yugao.enums.WsMessageTypeEnum;
 import com.yugao.netty.dispatcher.ChatMessageDispatcher;
 import com.yugao.netty.registry.ChannelRegistry;
@@ -51,11 +50,7 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
                 break;
             case "chat":
                 System.out.println("收到消息 chat：" + text);
-                chatMessageDispatcher.dispatchChatMessage(
-                        userId,
-                        getReceiverIdFromChatMessage(message),  // 需要从 content 中解析出 toUserId
-                        message.getContent()
-                );
+                chatMessageDispatcher.dispatchChatMessage(userId, message.getContent());
                 break;
             default:
                 System.out.println("未识别的消息类型: " + type);
@@ -72,16 +67,5 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
         channelRegistry.removeByChannel(ctx.channel());
         System.out.println("🔴 连接断开：" + ctx.channel().id());
     }
-
-    private String getReceiverIdFromChatMessage(WsMessage message) {
-        try {
-            PrivateMessageDTO dto = SerializeUtil.fromJson(message.getContent(), PrivateMessageDTO.class);
-            return String.valueOf(dto.getReceiverId());
-        } catch (Exception e) {
-            System.out.println("❌ 解析 chat 消息失败：" + e.getMessage());
-            return null;
-        }
-    }
-
 
 }

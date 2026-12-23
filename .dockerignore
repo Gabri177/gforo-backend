@@ -1,0 +1,7 @@
+.git
+.idea
+.mvn/wrapper/maven-wrapper.jar
+deploy
+*.log
+.DS_Store
+data

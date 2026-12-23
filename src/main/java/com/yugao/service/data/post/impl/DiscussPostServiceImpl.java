@@ -9,6 +9,7 @@ import com.yugao.mapper.post.DiscussPostMapper;
 import com.yugao.service.data.post.DiscussPostService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,6 +48,55 @@ public class DiscussPostServiceImpl implements DiscussPostService {
         return discussPostMapper.selectList(wrapper);
     }
 
+    private LambdaQueryWrapper<DiscussPost> visibleInBoards(List<Long> boardIds) {
+        LambdaQueryWrapper<DiscussPost> wrapper = new LambdaQueryWrapper<>();
+        wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
+        wrapper.in(DiscussPost::getBoardId, boardIds);
+        return wrapper;
+    }
+
+    @Override
+    public List<DiscussPost> listVisiblePostIds(List<Long> boardIds) {
+        if (boardIds == null || boardIds.isEmpty())
+            return Collections.emptyList();
+        LambdaQueryWrapper<DiscussPost> wrapper = visibleInBoards(boardIds);
+        wrapper.select(DiscussPost::getId, DiscussPost::getCreateTime);
+        return discussPostMapper.selectList(wrapper);
+    }
+
+    @Override
+    public List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit) {
+        if (boardIds == null || boardIds.isEmpty())
+            return Collections.emptyList();
+        LambdaQueryWrapper<DiscussPost> wrapper = visibleInBoards(boardIds);
+        wrapper.orderByDesc(DiscussPost::getCreateTime, DiscussPost::getId);
+        return discussPostMapper.selectPage(new Page<>(current, limit, false), wrapper).getRecords();
+    }
+
+    @Override
+    public Long countFeedPosts(List<Long> boardIds) {
+        if (boardIds == null || boardIds.isEmpty())
+            return 0L;
+        return discussPostMapper.selectCount(visibleInBoards(boardIds));
+    }
+
+    @Override
+    public List<DiscussPost> searchDiscussPosts(String keyword, int current, int limit) {
+        if (!StringUtils.hasText(keyword)) {
+            return Collections.emptyList();
+        }
+
+        LambdaQueryWrapper<DiscussPost> wrapper = new LambdaQueryWrapper<>();
+        wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
+        wrapper.and(w -> w.like(DiscussPost::getTitle, keyword.trim())
+                .or()
+                .like(DiscussPost::getContent, keyword.trim()));
+        wrapper.orderByDesc(DiscussPost::getType, DiscussPost::getScore, DiscussPost::getCreateTime);
+
+        Page<DiscussPost> page = new Page<>(current, limit);
+        return discussPostMapper.selectPage(page, wrapper).getRecords();
+    }
+
 
     @Override
     public Long getDiscussPostRows(Long userId, Long boardId) {
@@ -56,6 +106,20 @@ public class DiscussPostServiceImpl implements DiscussPostService {
             wrapper.eq(DiscussPost::getUserId, userId);
         if (boardId != 0)
             wrapper.eq(DiscussPost::getBoardId, boardId);
+        return discussPostMapper.selectCount(wrapper);
+    }
+
+    @Override
+    public Long countSearchDiscussPosts(String keyword) {
+        if (!StringUtils.hasText(keyword)) {
+            return 0L;
+        }
+
+        LambdaQueryWrapper<DiscussPost> wrapper = new LambdaQueryWrapper<>();
+        wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
+        wrapper.and(w -> w.like(DiscussPost::getTitle, keyword.trim())
+                .or()
+                .like(DiscussPost::getContent, keyword.trim()));
         return discussPostMapper.selectCount(wrapper);
     }
 

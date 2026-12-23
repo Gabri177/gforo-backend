@@ -20,7 +20,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
     WHERE r.notification_id IS NULL
       AND (
         (n.target_id = #{targetId} AND n.status = 1)
-        OR (n.type = 5 AND n.status = 1)
+        OR ((n.type = 5 OR n.target_id = 0) AND n.status = 1)
       )
     ORDER BY n.create_time DESC
     """)
@@ -60,7 +60,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
     WHERE r.notification_id IS NULL
       AND (
         (n.target_id = #{targetId} AND n.status = 1)
-        OR (n.type = 5 AND n.status = 1)
+        OR ((n.type = 5 OR n.target_id = 0) AND n.status = 1)
       )
     """)
     Long getUnreadNotificationCount(@Param("targetId") Long targetId);

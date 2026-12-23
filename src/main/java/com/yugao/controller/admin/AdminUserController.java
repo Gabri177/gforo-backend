@@ -36,6 +36,7 @@ public class AdminUserController {
         return adminUserService.getUserInfo(currentPage, pageSize, isAsc);
     }
 
+    @PreAuthorize("hasAnyAuthority('user:info:any')")
     @GetMapping("/info/username-like")
     public ResponseEntity<?> getUserList(
             @RequestParam(required = false, defaultValue = "1") Integer currentPage,
@@ -43,7 +44,6 @@ public class AdminUserController {
             @RequestParam(required = false, defaultValue = "true") Boolean isAsc,
             @RequestParam(required = false) String username
     ) {
-        System.out.println("getUserList");
         return adminUserService.getUserList(currentPage, pageSize, isAsc, username);
     }
 

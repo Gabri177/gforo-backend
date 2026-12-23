@@ -1,5 +1,6 @@
 package com.yugao.service.data.report.impl;
 
+import com.yugao.enums.EntityTypeEnum;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -23,7 +24,7 @@ public class ReportServiceImpl implements ReportService {
 
         LambdaQueryWrapper<Report> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(status != StatusEnum.NULL, Report::getStatus, status);
-        queryWrapper.orderByDesc(Report::getCreateTime);
+        queryWrapper.orderByDesc(Report::getCreateTime, Report::getId);
         Page<Report> page = new Page<>(cuurentPage, pageSize);
         return reportMapper.selectPage(page, queryWrapper).getRecords();
     }
@@ -49,6 +50,15 @@ public class ReportServiceImpl implements ReportService {
     public void updateReport(Report report) {
 
         reportMapper.updateById(report);
+    }
+
+    @Override
+    public boolean isPending(Long reporterId, EntityTypeEnum targetType, Long targetId) {
+        return reportMapper.selectCount(new LambdaQueryWrapper<Report>()
+                .eq(Report::getReporterId, reporterId)
+                .eq(Report::getTargetType, targetType)
+                .eq(Report::getTargetId, targetId)
+                .eq(Report::getStatus, StatusEnum.PENDING)) > 0;
     }
 
     @Override

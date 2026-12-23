@@ -29,6 +29,24 @@ public class ChatController {
         return ResultResponse.success(chatService.getMessagesForSession(sessionId));
     }
 
+    @PreAuthorize("hasAnyAuthority('chat:user-search:own', 'chat:sessions:own')")
+    @GetMapping("/users")
+    public ResponseEntity<ResultFormat> searchUsers(
+            @RequestParam String keyword,
+            @RequestParam(required = false, defaultValue = "8") Integer limit
+    ) {
+        return ResultResponse.success(chatService.searchUsers(keyword, limit));
+    }
+
+    @PreAuthorize("hasAnyAuthority('chat:session-search:own', 'chat:sessions:own')")
+    @GetMapping("/search")
+    public ResponseEntity<ResultFormat> searchSessions(
+            @RequestParam String keyword,
+            @RequestParam(required = false, defaultValue = "8") Integer limit
+    ) {
+        return ResultResponse.success(chatService.searchSessions(keyword, limit));
+    }
+
     @PreAuthorize("hasAnyAuthority('chat:session-init:own')")
     @PostMapping("/init/{targetUserId}")
     public ResponseEntity<ResultFormat> initSession(

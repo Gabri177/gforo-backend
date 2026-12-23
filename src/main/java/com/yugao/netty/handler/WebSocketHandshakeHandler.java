@@ -36,7 +36,6 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
     protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest req) {
         URI uri = URI.create(req.uri()); // 如 /ws/123?token=abc
         System.out.println("连接地址：" + uri.getPath());   // 👉 你可以解析路径
-        System.out.println("请求参数：" + uri.getQuery());  // 👉 你可以解析token
 
         // ✅ 示例：从路径中提取userId
         String path = uri.getPath(); // 例：/ws/123
@@ -100,7 +99,8 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
 
         if (userId != null && deviceId != null) {
             System.out.println("🔴 连接断开，清理注册信息：" + userId + "::" + deviceId);
-            channelRegistry.remove(userId, deviceId);
+            // 只清理这条连接自己：同一设备可能已经重新连上，按编号清理会把新连接也关掉
+            channelRegistry.removeByChannel(channel);
         } else {
             System.out.println("🔴 连接断开，但缺少 userId 或 deviceId");
         }

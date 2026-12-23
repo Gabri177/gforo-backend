@@ -18,8 +18,10 @@ public class ReportInfoVO {
     private EntityTypeEnum entityType;
     private SimpleDiscussPostVO post;
     private SimpleCommentVO comment;
+    private SimpleUserVO author; // 被举报的内容是谁写的
     private String reason; // 举报详细说明
     private StatusEnum status; // 举报状态
+    private String handleNote; // 处理备注
     private Date createTime;
 
 }

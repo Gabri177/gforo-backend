@@ -229,6 +229,7 @@ public class EventHandler {
                 "postId", postId
         );
         Event<Object> event = Event.builder()
+                .eventType(KafkaEventType.DELETE)
                 .metadata(map)
                 .build();
         eventProducer.send(

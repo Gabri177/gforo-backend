@@ -11,6 +11,8 @@ public interface PrivateMessageService extends IService<PrivateMessage> {
 
     PrivateMessage getLastMessage(Long sessionId);
 
+    List<PrivateMessage> searchMessagesBySessionIds(List<Long> sessionIds, String keyword, Integer limit);
+
     void sendMessage(PrivateMessage message);
 
     boolean hasUnreadMessage(Long sessionId, Long userId);

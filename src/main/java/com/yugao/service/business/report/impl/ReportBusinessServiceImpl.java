@@ -1,5 +1,9 @@
 package com.yugao.service.business.report.impl;
 
+import java.util.List;
+import com.yugao.service.data.comment.CommentService;
+import com.yugao.service.data.post.DiscussPostService;
+import com.yugao.enums.EntityTypeEnum;
 import com.yugao.converter.ReportConverter;
 import com.yugao.domain.report.Report;
 import com.yugao.dto.report.HandleReportDTO;
@@ -27,10 +31,25 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
     private final ReportService reportService;
     private final VOBuilder voBuilder;
     private final EventHandler eventHandler;
+    private final DiscussPostService discussPostService;
+    private final CommentService commentService;
 
     @Override
     public ResponseEntity<ResultFormat> submitReport(ReportDTO dto) {
         Long curUserId = SecurityUtils.mustGetLoginUserId();
+        // 只能举报还在的帖子和回复
+        if (dto.getTargetType() == EntityTypeEnum.POST) {
+            if (discussPostService.getDiscussPostById(dto.getTargetId()) == null)
+                throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
+        } else if (dto.getTargetType() == EntityTypeEnum.COMMENT) {
+            if (commentService.findCommentsByIds(List.of(dto.getTargetId())).isEmpty())
+                throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
+        } else {
+            throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
+        }
+        // 同一个人对同一条内容的举报还没处理时，不重复记
+        if (reportService.isPending(curUserId, dto.getTargetType(), dto.getTargetId()))
+            return ResultResponse.success(null);
         Report rep = ReportConverter.toReport(dto);
         rep.setReporterId(curUserId);
         reportService.addReport(rep);
@@ -57,7 +76,10 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
         Report rep = reportService.getReportById(dto.getId());
         if (rep == null)
             throw new BusinessException(ResultCodeEnum.REPORT_NOT_FOUND);
-        rep.setHandleNote(dto.getHandleNote());
+        if (rep.getStatus() != StatusEnum.PENDING)
+            throw new BusinessException(ResultCodeEnum.REPORT_ALREADY_HANDLED);
+        rep.setHandlerId(SecurityUtils.mustGetLoginUserId());
+        rep.setHandleNote(dto.getHandleNote() == null ? "" : dto.getHandleNote().trim());
         if (dto.getIsApproved())
             rep.setStatus(StatusEnum.APPROVED);
         else

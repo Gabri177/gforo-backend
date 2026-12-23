@@ -1,5 +1,6 @@
 package com.yugao.service.business.admin.impl;
 
+import com.yugao.service.business.brick.BrickReward;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.enums.EntityTypeEnum;
 import com.yugao.enums.ResultCodeEnum;
@@ -11,6 +12,7 @@ import com.yugao.service.business.admin.AdminPostService;
 import com.yugao.service.data.permission.BoardPosterService;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.handler.EventHandler;
+import com.yugao.service.handler.PostStream;
 import com.yugao.util.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +27,8 @@ public class AdminPostServiceImpl implements AdminPostService {
     private final DiscussPostService discussPostService;
     private final BoardPosterService boardPosterService;
     private final EventHandler eventHandler;
+    private final BrickReward brickReward;
+    private final PostStream postStream;
 
     @Override
     public ResponseEntity<ResultFormat> deletePost(Long postId) {
@@ -41,6 +45,8 @@ public class AdminPostServiceImpl implements AdminPostService {
                 throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
         }
         discussPostService.deleteDiscussPost(postId);
+        brickReward.postDeleted(postId);
+        postStream.deleted(postId);
 
         // 通知用户帖子被删除事件
         eventHandler.notifyDelete(post.getUserId(), DiscussPost.class, post);

@@ -20,6 +20,7 @@ public interface UserMapper extends BaseMapper<User> {
         WHERE u.id != #{curUserId}
         GROUP BY u.id
         HAVING MIN(r.level) > #{curUserLevel}
+        ORDER BY u.id DESC
     """)
     List<User> getUsersWithLowerRoleLevel(
             Page<?> page,
@@ -59,9 +60,10 @@ public interface UserMapper extends BaseMapper<User> {
     LEFT JOIN user_role ur ON u.id = ur.user_id
     LEFT JOIN role r ON ur.role_id = r.id
     WHERE u.id != #{curUserId}
-      AND u.username LIKE CONCAT('%', #{keyword}, '%')
+      AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.nickname LIKE CONCAT('%', #{keyword}, '%'))
     GROUP BY u.id
     HAVING MIN(r.level) > #{curUserLevel}
+    ORDER BY u.id DESC
     """)
     List<User> getUsersWithLowerRoleLevelAndUsernameLike(
             Page<?> page,
@@ -76,7 +78,7 @@ public interface UserMapper extends BaseMapper<User> {
         LEFT JOIN user_role ur ON u.id = ur.user_id
         LEFT JOIN role r ON ur.role_id = r.id
         WHERE u.id != #{curUserId}
-          AND u.username LIKE CONCAT('%', #{keyword}, '%')
+          AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.nickname LIKE CONCAT('%', #{keyword}, '%'))
         GROUP BY u.id
         HAVING MIN(r.level) > #{curUserLevel}
     ) temp
@@ -85,6 +87,24 @@ public interface UserMapper extends BaseMapper<User> {
             @Param("curUserId") Long curUserId,
             @Param("curUserLevel") Integer curUserLevel,
             @Param("keyword") String keyword
+    );
+
+    @Select("""
+    SELECT u.*
+    FROM user u
+    WHERE u.id != #{currentUserId}
+      AND u.status = 1
+      AND (
+        u.username LIKE CONCAT('%', #{keyword}, '%')
+        OR u.nickname LIKE CONCAT('%', #{keyword}, '%')
+      )
+    ORDER BY u.update_time DESC, u.id DESC
+    LIMIT #{limit}
+    """)
+    List<User> searchUsersForChat(
+            @Param("currentUserId") Long currentUserId,
+            @Param("keyword") String keyword,
+            @Param("limit") Integer limit
     );
 
 

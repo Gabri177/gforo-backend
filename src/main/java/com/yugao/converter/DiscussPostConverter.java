@@ -29,7 +29,7 @@ public class DiscussPostConverter {
         simpleDiscussPostVO.setTitle(dto.getTitle());
         simpleDiscussPostVO.setContent(dto.getContent());
         simpleDiscussPostVO.setType(dto.getType());
-        simpleDiscussPostVO.setStatus(dto.getStatus().getValue());
+        simpleDiscussPostVO.setStatus(dto.getStatus() == null ? null : dto.getStatus().getValue());
         simpleDiscussPostVO.setCreateTime(dto.getCreateTime());
         simpleDiscussPostVO.setScore(dto.getScore());
         simpleDiscussPostVO.setBoardId(dto.getBoardId());

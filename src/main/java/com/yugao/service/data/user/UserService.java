@@ -29,6 +29,8 @@ public interface UserService {
     List<User> getUsers(Long userId, String usernameKeyWord,
                         Integer currentPage, Integer pageSize, Integer curUserLevel);
 
+    List<User> searchUsersForChat(Long currentUserId, String keyword, Integer limit);
+
     boolean updateUser(User user);
 
     boolean  addUser(User user);

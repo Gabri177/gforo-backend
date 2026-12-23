@@ -1,6 +1,7 @@
 package com.yugao.service.data.comment.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.domain.comment.Comment;
@@ -43,6 +44,23 @@ public class CommentServiceImpl implements CommentService {
         if (postId != 0L)
             queryWrapper.eq(Comment::getEntityId, postId);
         return commentMapper.selectCount(queryWrapper);
+    }
+
+    @Override
+    public Map<Long, Long> countCommentsGroupByPostId(List<Long> postIds) {
+        if (postIds == null || postIds.isEmpty())
+            return Collections.emptyMap();
+        QueryWrapper<Comment> queryWrapper = new QueryWrapper<>();
+        queryWrapper.select("entity_id AS postId", "COUNT(*) AS total")
+                .ne("status", StatusEnum.DELETED)
+                .eq("entity_type", CommentEntityTypeEnum.POST)
+                .in("entity_id", postIds)
+                .groupBy("entity_id");
+        Map<Long, Long> res = new HashMap<>();
+        for (Map<String, Object> row : commentMapper.selectMaps(queryWrapper)) {
+            res.put(((Number) row.get("postId")).longValue(), ((Number) row.get("total")).longValue());
+        }
+        return res;
     }
 
     @Override
@@ -139,10 +157,11 @@ public class CommentServiceImpl implements CommentService {
         queryWrapper.ne(Comment::getStatus, StatusEnum.DELETED);
         queryWrapper.eq(Comment::getEntityType, CommentEntityTypeEnum.POST);
         queryWrapper.eq(Comment::getEntityId, postId);
+        // 同一秒的回复再按 id 排，否则分页时有的楼层会重复，有的会漏掉
         if (isAsc) {
-            queryWrapper.orderByAsc(Comment::getCreateTime);
+            queryWrapper.orderByAsc(Comment::getCreateTime, Comment::getId);
         } else {
-            queryWrapper.orderByDesc(Comment::getCreateTime);
+            queryWrapper.orderByDesc(Comment::getCreateTime, Comment::getId);
         }
         Page<Comment> page = new Page<>(current, limit);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
@@ -161,7 +180,7 @@ public class CommentServiceImpl implements CommentService {
         queryWrapper.ne(Comment::getStatus, StatusEnum.DELETED);
         queryWrapper.eq(Comment::getEntityType, CommentEntityTypeEnum.POST_COMMENT_FLOOR);
         queryWrapper.eq(Comment::getEntityId, EntityId);
-        queryWrapper.orderByAsc(Comment::getCreateTime);
+        queryWrapper.orderByAsc(Comment::getCreateTime, Comment::getId);
         return commentMapper.selectList(queryWrapper);
     }
 

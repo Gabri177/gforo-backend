@@ -32,12 +32,18 @@ public class TitleController {
         return titleBusinessService.setUserTitle(titleId);
     }
 
-    @PreAuthorize("hasAnyAuthority('title:user-info:any')")
+    /** 别人主页上的勋章，登录了就能看 */
     @GetMapping("/user/{userId}")
     public ResponseEntity<ResultFormat> getUserTitles(
             @PathVariable Long userId) {
 
         return titleBusinessService.getUserTitleList(userId);
+    }
+
+    @GetMapping("/exp-levels")
+    public ResponseEntity<ResultFormat> getExpTitleLevels() {
+
+        return titleBusinessService.getExpTitleList();
     }
 
 
@@ -46,6 +52,26 @@ public class TitleController {
     public ResponseEntity<ResultFormat> getTitleListWithoutExp() {
 
         return titleBusinessService.getTitleListWithoutExp();
+    }
+
+    /** 所有称号，包括等级，还有各有多少人有 */
+    @PreAuthorize("hasAnyAuthority('title:list:any')")
+    @GetMapping("/all")
+    public ResponseEntity<ResultFormat> getAllTitles() {
+
+        return titleBusinessService.getAllTitles();
+    }
+
+    /** 谁有这个称号；填了 keyword 就是按名字找人，看看有没有 */
+    @PreAuthorize("hasAnyAuthority('title:user-info:any')")
+    @GetMapping("/{titleId}/people")
+    public ResponseEntity<ResultFormat> getTitlePeople(
+            @PathVariable Long titleId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") Integer currentPage,
+            @RequestParam(defaultValue = "20") Integer pageSize) {
+
+        return titleBusinessService.getTitlePeople(titleId, keyword, Math.max(1, currentPage), Math.max(1, Math.min(pageSize, 50)));
     }
 
     @PreAuthorize("hasAnyAuthority('title:update:any')")
@@ -72,6 +98,16 @@ public class TitleController {
             @PathVariable Long titleId) {
 
         return titleBusinessService.grantTitle(userId, titleId);
+    }
+
+    /** 收回，不通知对方 */
+    @PreAuthorize("hasAnyAuthority('title:grant:any')")
+    @DeleteMapping("/grant/{userId}/{titleId}")
+    public ResponseEntity<ResultFormat> revokeTitle(
+            @PathVariable Long userId,
+            @PathVariable Long titleId) {
+
+        return titleBusinessService.revokeTitle(userId, titleId);
     }
 
     @PreAuthorize("hasAnyAuthority('title:add:any')")

@@ -37,8 +37,6 @@ public class CaptchaServiceImpl implements CaptchaService {
     public boolean verifyGraphCaptcha(String captchaId, String captchaCode) {
         String captchaText = redisService.get(RedisKeyConstants.buildGraphCaptchaKey(captchaId));
 
-        System.out.println("catchaId = " + captchaId);
-        System.out.println("captchaText = " + captchaText);
         return captchaCode != null && captchaCode.toLowerCase().equals(captchaText);
     }
 

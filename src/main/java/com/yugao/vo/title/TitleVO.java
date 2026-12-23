@@ -18,5 +18,9 @@ public class TitleVO {
 
     private String iconUrl;
 
+    private String effect;
+
+    private Integer fileMb;
+
     private Integer buildin;
 }

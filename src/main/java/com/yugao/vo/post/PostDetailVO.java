@@ -20,5 +20,6 @@ public class PostDetailVO {
     private SimpleUserVO author; // 作者（简略版用户信息）
     private SimpleTitleVO authorTitle; // 作者的头衔
     private List<CommentVO> replies; // 回复列表
+    private Long boardId; // 所属板块，仅原帖有值
     private Integer type; // 帖子类型，0-普通，1-置顶 2-精华
 }

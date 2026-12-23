@@ -9,5 +9,5 @@ public class SimpleUserVO {
     private String username;
     private String headerUrl;
     private String nickname;
+    private Integer expPoints;
 }
-

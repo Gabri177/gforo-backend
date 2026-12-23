@@ -82,6 +82,23 @@ public enum ResultCodeEnum {
     TITLE_NOT_EXIST(70016, "Title not exist"),
     TITLE_BUILTIN(70017, "Title is built-in"),
     REPORT_NOT_FOUND(70018, "Report not found"),
+    MAIL_NOT_CONFIGURED(70019, "Mail account is not configured"),
+    MAIL_PASSWORD_REQUIRED(70020, "Enter the password again when changing the mail server or account"),
+    BRICKS_NOT_ENOUGH(70021, "Not enough bricks"),
+    PROPOSAL_NOT_FOUND(70022, "Board proposal not found"),
+    PROPOSAL_CLOSED(70023, "This board proposal is closed"),
+    PROPOSAL_NAME_TAKEN(70024, "This board has already been proposed"),
+    BOARD_NAME_TAKEN(70025, "A board with this name already exists"),
+    PROPOSAL_ALREADY_OPEN(70026, "You already have an open board proposal"),
+    PROPOSAL_BACK_LIMIT(70027, "You have added as many bricks as one person can"),
+    TIP_TO_SELF(70028, "You cannot send bricks to yourself"),
+    FILE_TOO_LARGE(70029, "File too large"),
+    FILE_TYPE_NOT_ALLOWED(70030, "File type not allowed"),
+    FILE_QUOTA_EXCEEDED(70031, "No storage space left"),
+    FILE_NOT_FOUND(70032, "File not found"),
+    REPORT_ALREADY_HANDLED(70033, "Report already handled"),
+    TITLE_NAME_TAKEN(70034, "A title with this name already exists"),
+    TITLE_LEVEL_TAKEN(70035, "Another level needs the same experience"),
 
 
     // 系统异常

@@ -1,5 +1,6 @@
 package com.yugao.service.business.admin.impl;
 
+import com.yugao.service.business.session.SessionService;
 import com.yugao.domain.user.User;
 import com.yugao.dto.admin.ForceChangePasswordDTO;
 import com.yugao.enums.ResultCodeEnum;
@@ -37,6 +38,14 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final VOBuilder voBuilder;
     private final PermissionHandler permissionHandler;
     private final UserHandler userHandler;
+    private final SessionService sessionService;
+
+    /** 只能管身份比自己低的人，否则管理员可以改站长的密码 */
+    private void checkRank(Long userId) {
+        userValidator.validateUserIdExists(userId);
+        if (permissionHandler.getUserRoleLevel(userId) <= SecurityUtils.getUserLevel())
+            throw new BusinessException(ResultCodeEnum.ROLE_LEVEL_NOT_ENOUGH);
+    }
 
 
     @Override
@@ -93,17 +102,19 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     public ResponseEntity<ResultFormat> changePassword(Long userId, ForceChangePasswordDTO forceChangePasswordDTO) {
 
-        User userDomain = userValidator.validateUserIdExists(userId);
+        checkRank(userId);
         String newRawPassword = forceChangePasswordDTO.getNewPassword();
         if (!userService.updatePassword(userId, PasswordUtil.encode(newRawPassword)))
             throw new BusinessException(ResultCodeEnum.USER_PASSWORD_UPDATE_ERROR);
+        userHandler.updateUserCache(userId);
+        sessionService.removeAllSessions(userId);
         return ResultResponse.success(null);
     }
 
     @Override
     public ResponseEntity<ResultFormat> activateUser(Long userId) {
 
-        User domain = userValidator.validateUserIdExists(userId);
+        checkRank(userId);
         userService.updateStatus(userId, StatusEnum.NORMAL);
         userHandler.updateUserCache(userId);
         return ResultResponse.success(null);
@@ -112,26 +123,29 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     public ResponseEntity<ResultFormat> disableUser(Long userId) {
 
-        User domain = userValidator.validateUserIdExists(userId);
+        checkRank(userId);
         userService.updateStatus(userId, StatusEnum.DISABLED);
         userHandler.updateUserCache(userId);
+        // 不退出登录的话，已经登录的设备还能一直用
+        sessionService.removeAllSessions(userId);
         return ResultResponse.success(null);
     }
 
     @Override
     public ResponseEntity<ResultFormat> deleteUser(Long userId) {
 
-        User domain = userValidator.validateUserIdExists(userId);
+        checkRank(userId);
         userService.updateStatus(userId, StatusEnum.DELETED);
         userHandler.updateUserCache(userId);
+        // 不退出登录的话，已经登录的设备还能一直用
+        sessionService.removeAllSessions(userId);
         return ResultResponse.success(null);
     }
 
     @Override
     public ResponseEntity<ResultFormat> logout(Long userId) {
-
-        // TODO: 这里需要删除用户的session
-        // 逻辑改变
+        checkRank(userId);
+        sessionService.removeAllSessions(userId);
         return ResultResponse.success(null);
     }
 }

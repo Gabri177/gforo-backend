@@ -1,6 +1,7 @@
 package com.yugao.service.data.notification.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.domain.notification.Notification;
 import com.yugao.enums.EntityTypeEnum;
@@ -116,6 +117,17 @@ public class NotificationServiceImpl implements NotificationService {
         if (notificationMapper.updateById(notification) <= 0) {
             throw new BusinessException(ResultCodeEnum.SQL_EXCEPTION);
         }
+    }
+
+    @Override
+    public void withdraw(Long receiverId, Long entityId, EntityTypeEnum entityType) {
+
+        LambdaUpdateWrapper<Notification> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(Notification::getTargetId, receiverId);
+        updateWrapper.eq(Notification::getEntityId, entityId);
+        updateWrapper.eq(Notification::getEntityType, entityType);
+        updateWrapper.set(Notification::getStatus, StatusEnum.DELETED);
+        notificationMapper.update(null, updateWrapper);
     }
 
     @Override

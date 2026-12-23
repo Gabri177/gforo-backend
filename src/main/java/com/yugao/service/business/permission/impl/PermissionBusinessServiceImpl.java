@@ -75,12 +75,12 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
     @Override
     public ResponseEntity<ResultFormat> updateUserRole(UpdateUserRoleDTO updateUserRoleDTO) {
 
-        System.out.println("updateRoleDTO: " + updateUserRoleDTO);
         // 1. 校验被更新的用户是否存在
         userValidator.validateUserIdExists(updateUserRoleDTO.getUserId());
         roleValidator.checkLevel(permissionHandler.getUserRoleLevel(updateUserRoleDTO.getUserId()));
         // 2. 校验被更新的角色是否存在
         roleValidator.checkRoleIds(updateUserRoleDTO.getRoleIds());
+        roleValidator.checkAssignable(updateUserRoleDTO.getRoleIds());
         // 3. 如果boardId存在 则校验boardId是否存在
         if (updateUserRoleDTO.getBoardIds() != null && !updateUserRoleDTO.getBoardIds().isEmpty())
             boardValidator.checkBoardIds(updateUserRoleDTO.getBoardIds());

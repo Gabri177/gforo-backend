@@ -96,6 +96,15 @@ public class UserServiceImpl implements UserService {
 
     }
 
+    @Override
+    public List<User> searchUsersForChat(Long currentUserId, String keyword, Integer limit) {
+        if (keyword == null || keyword.isBlank()) {
+            return Collections.emptyList();
+        }
+        int safeLimit = limit == null ? 8 : Math.max(1, Math.min(limit, 20));
+        return userMapper.searchUsersForChat(currentUserId, keyword.trim(), safeLimit);
+    }
+
 
     @Override
     public boolean updateUser(User user) {

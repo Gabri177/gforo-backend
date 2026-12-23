@@ -3,13 +3,13 @@ package com.yugao.service.data.title.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.yugao.domain.title.Title;
+import com.yugao.vo.title.ManagedTitleVO;
 import com.yugao.enums.TitleConditionTypeEnum;
 import com.yugao.mapper.title.TitleMapper;
 import com.yugao.service.data.title.TitleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -19,20 +19,20 @@ public class TitleServiceImpl implements TitleService {
     private final TitleMapper titleMapper;
 
     @Override
-    public Title findBestFitTitleByExp(Integer exp) {
-
-        return titleMapper.selectList(null).stream()
-                .filter(t -> TitleConditionTypeEnum.EXP.equals(t.getConditionType()) && exp >= t.getConditionValue())
-                .max(Comparator.comparingInt(Title::getConditionValue))
-                .orElse(null);
-    }
-
-    @Override
     public Title findTitleByUserId(Long userId) {
 
         return titleMapper.selectTitleByUserId(userId) != null ?
                 titleMapper.selectTitleByUserId(userId) :
                 Title.getDefaultTitle();
+    }
+
+    @Override
+    public List<Title> getAllExpTitles() {
+
+        LambdaQueryWrapper<Title> queryWrapper = Wrappers.lambdaQuery();
+        queryWrapper.eq(Title::getConditionType, TitleConditionTypeEnum.EXP);
+        queryWrapper.orderByAsc(Title::getConditionValue);
+        return titleMapper.selectList(queryWrapper);
     }
 
     @Override
@@ -44,9 +44,23 @@ public class TitleServiceImpl implements TitleService {
     }
 
     @Override
+    public List<ManagedTitleVO> getAllWithHolders() {
+
+        return titleMapper.selectAllWithHolders();
+    }
+
+    @Override
+    public boolean isNameTaken(String name, Long exceptId) {
+
+        LambdaQueryWrapper<Title> queryWrapper = Wrappers.lambdaQuery();
+        queryWrapper.eq(Title::getName, name).ne(exceptId != null, Title::getId, exceptId);
+        return titleMapper.exists(queryWrapper);
+    }
+
+    @Override
     public List<Title> getTitlesByIds(List<Long> ids) {
 
-        return titleMapper.selectByIds(ids);
+        return ids.isEmpty() ? List.of() : titleMapper.selectByIds(ids);
     }
 
     @Override

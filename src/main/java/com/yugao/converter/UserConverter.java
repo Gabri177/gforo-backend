@@ -55,6 +55,7 @@ public class UserConverter {
         vo.setCreatedAt(domain.getCreateTime());
         vo.setStatus(domain.getStatus());
         vo.setNickname(domain.getNickname());
+        vo.setExpPoints(domain.getExpPoints());
         return vo;
     }
 
@@ -76,6 +77,7 @@ public class UserConverter {
 
         vo.setId(domain.getId());
         vo.setHeaderUrl(domain.getHeaderUrl());
+        vo.setExpPoints(domain.getExpPoints());
 
         return vo;
     }

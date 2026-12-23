@@ -21,7 +21,14 @@ public class Title {
 
     private Integer conditionValue;
 
+    /** 图案：自带的是 /badges/ 下的一张，也可以是上传的图 */
     private String iconUrl;
+
+    /** 动效的名字，空的就由前端按图案配 */
+    private String effect;
+
+    /** 有了它，单个文件最大能传多少 MB。空的或 0 就是不加 */
+    private Integer fileMb;
 
     private Integer buildin; // 是否内置称号，0：否，1：是
 

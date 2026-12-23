@@ -6,6 +6,9 @@ import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.domain.chat.UserChatSession;
 import com.yugao.domain.user.User;
 import com.yugao.dto.chat.ChatSessionDTO;
+import com.yugao.converter.UserConverter;
+import com.yugao.enums.ResultCodeEnum;
+import com.yugao.exception.BusinessException;
 import com.yugao.service.base.RedisService;
 import com.yugao.service.business.chat.ChatService;
 import com.yugao.service.data.chat.PrivateChatSessionService;
@@ -16,11 +19,16 @@ import com.yugao.service.handler.EventHandler;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.util.security.SecurityUtils;
 import com.yugao.vo.chat.MessageVO;
+import com.yugao.vo.user.SimpleUserVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,24 +47,18 @@ public class ChatServiceImpl implements ChatService {
     public List<ChatSessionDTO> getUserSessions() {
         Long userId = SecurityUtils.mustGetLoginUserId();
         List<UserChatSession> sessions = userChatSessionService.getUserSessions(userId);
-        return sessions.stream().map(s -> {
-            ChatSessionDTO dto = new ChatSessionDTO();
-            dto.setSessionId(s.getSessionId());
-            dto.setOtherUserId(s.getOtherUserId());
-            dto.setLastActiveTime(s.getLastActiveTime());
-            User otherUser = userService.getUserById(s.getOtherUserId());
-            dto.setOtherUsername(otherUser.getUsername());
-            dto.setOtherAvatar(otherUser.getHeaderUrl());
-            dto.setHasUnread(privateMessageService.hasUnreadMessage(s.getSessionId(), userId));
-
-            // TODO: 补充 lastMessage
-            return dto;
-        }).collect(Collectors.toList());
+        return sessions.stream()
+                .map(session -> buildSessionDTO(session, userId))
+                .collect(Collectors.toList());
     }
 
     @Override
     public List<MessageVO> getMessagesForSession(Long sessionId) {
         Long userId = SecurityUtils.mustGetLoginUserId();
+        // 只有聊天的两个人能看，不检查的话换个编号就能读到别人的私信
+        if (!isParticipant(sessionId, userId)) {
+            throw new BusinessException(ResultCodeEnum.NO_PERMISSION);
+        }
         List<PrivateMessage> messages = privateMessageService.getMessagesBySession(sessionId);
 
         List<MessageVO> vos = messages.stream().map(m -> {
@@ -81,6 +83,58 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
+    public List<SimpleUserVO> searchUsers(String keyword, Integer limit) {
+        Long currentUserId = SecurityUtils.mustGetLoginUserId();
+        return userService.searchUsersForChat(currentUserId, keyword, limit)
+                .stream()
+                .map(UserConverter::toSimpleVO)
+                .toList();
+    }
+
+    @Override
+    public List<ChatSessionDTO> searchSessions(String keyword, Integer limit) {
+        Long userId = SecurityUtils.mustGetLoginUserId();
+        if (!StringUtils.hasText(keyword)) {
+            return List.of();
+        }
+
+        int safeLimit = Math.max(1, Math.min(limit == null ? 8 : limit, 20));
+        List<UserChatSession> ownedSessions = userChatSessionService.getUserSessions(userId);
+        if (ownedSessions.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, UserChatSession> sessionMap = ownedSessions.stream()
+                .collect(Collectors.toMap(UserChatSession::getSessionId, session -> session));
+
+        List<PrivateMessage> matchedMessages = privateMessageService.searchMessagesBySessionIds(
+                ownedSessions.stream().map(UserChatSession::getSessionId).toList(),
+                keyword,
+                safeLimit
+        );
+
+        Map<Long, PrivateMessage> latestMatchedBySession = new LinkedHashMap<>();
+        for (PrivateMessage matchedMessage : matchedMessages) {
+            latestMatchedBySession.putIfAbsent(matchedMessage.getSessionId(), matchedMessage);
+        }
+
+        return latestMatchedBySession.values().stream()
+                .map(message -> {
+                    UserChatSession session = sessionMap.get(message.getSessionId());
+                    if (session == null) {
+                        return null;
+                    }
+                    ChatSessionDTO dto = buildSessionDTO(session, userId);
+                    dto.setMatchedMessage(message.getContent());
+                    dto.setMatchedMessageTime(message.getCreateTime());
+                    return dto;
+                })
+                .filter(Objects::nonNull)
+                .limit(safeLimit)
+                .toList();
+    }
+
+    @Override
     @Transactional
     public void initSession(Long targetUserId) {
         Long fromUserId = SecurityUtils.mustGetLoginUserId();
@@ -101,15 +155,10 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional
     public void deleteSession(Long sessionId) {
-
-        System.out.println("删除会话: " + sessionId);
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
 
         // 校验当前用户是否有权限删除该会话（是否参与者）
-        boolean isParticipant = userChatSessionService.lambdaQuery()
-                .eq(UserChatSession::getSessionId, sessionId)
-                .eq(UserChatSession::getUserId, currentUserId)
-                .exists();
+        boolean isParticipant = isParticipant(sessionId, currentUserId);
 
         Long otherUserId = userChatSessionService.lambdaQuery()
                 .eq(UserChatSession::getSessionId, sessionId)
@@ -118,7 +167,6 @@ public class ChatServiceImpl implements ChatService {
                 .oneOpt()
                 .map(UserChatSession::getOtherUserId)
                 .orElse(null);
-        System.out.println("会话的其他用户ID: " + otherUserId);
         if (!isParticipant) {
             throw new IllegalArgumentException("你没有权限删除该会话");
         }
@@ -137,12 +185,42 @@ public class ChatServiceImpl implements ChatService {
         privateChatSessionService.removeById(sessionId);
 
         // 清除 Redis 限制（双向）
-        redisService.delete("chat:lock:" + currentUserId + ":" + sessionId);
-        redisService.delete("chat:lock:" + sessionId + ":" + currentUserId);
+        if (otherUserId != null) {
+            redisService.delete(RedisKeyConstants.buildChatLimitedKey(currentUserId, otherUserId));
+            redisService.delete(RedisKeyConstants.buildChatLimitedKey(otherUserId, currentUserId));
+        }
 
         eventHandler.notifyDeleteSession(otherUserId, sessionId);
     }
 
+    private boolean isParticipant(Long sessionId, Long userId) {
+        return userChatSessionService.lambdaQuery()
+                .eq(UserChatSession::getSessionId, sessionId)
+                .eq(UserChatSession::getUserId, userId)
+                .exists();
+    }
 
+    private ChatSessionDTO buildSessionDTO(UserChatSession session, Long userId) {
+        ChatSessionDTO dto = new ChatSessionDTO();
+        dto.setSessionId(session.getSessionId());
+        dto.setOtherUserId(session.getOtherUserId());
+        dto.setLastActiveTime(session.getLastActiveTime());
 
+        User otherUser = userService.getUserById(session.getOtherUserId());
+        if (otherUser != null) {
+            dto.setOtherUsername(otherUser.getUsername());
+            dto.setOtherNickname(otherUser.getNickname());
+            dto.setOtherAvatar(otherUser.getHeaderUrl());
+        }
+
+        dto.setHasUnread(privateMessageService.hasUnreadMessage(session.getSessionId(), userId));
+
+        PrivateMessage lastMessage = privateMessageService.getLastMessage(session.getSessionId());
+        if (lastMessage != null) {
+            dto.setLastMessage(lastMessage.getContent());
+            // 会话表里的时间只在创建时写过一次，最近聊过的要按最后一条消息算
+            dto.setLastActiveTime(lastMessage.getCreateTime());
+        }
+        return dto;
+    }
 }

@@ -28,6 +28,9 @@ public interface NotificationService {
 
     void deleteNotification(Long notificationId);
 
+    /** 撤掉某人关于某个东西的所有通知，不管是谁触发的 */
+    void withdraw(Long receiverId, Long entityId, EntityTypeEnum entityType);
+
     void updateNotification(Notification notification);
 
     Notification get(Long senderId,

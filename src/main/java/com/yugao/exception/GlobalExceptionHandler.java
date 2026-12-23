@@ -74,6 +74,17 @@ public class GlobalExceptionHandler {
         return ResultResponse.error(ResultCodeEnum.NO_PERMISSION);
     }
 
+    // 上传的文件超过上限，在进入接口之前就被拦下了
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ResultFormat> handleUploadTooLarge(Exception e) {
+        return ResultResponse.error(ResultCodeEnum.FILE_TOO_LARGE);
+    }
+
+    // 看视频时拖进度、上传到一半不传了，浏览器会断开连接。这不是错误，也没有人在等回答
+    @ExceptionHandler(org.apache.catalina.connector.ClientAbortException.class)
+    public void handleClientGone() {
+    }
+
     // 未知异常处理
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ResultFormat> handleException(Exception e) {

@@ -8,11 +8,18 @@ public final class SecurityWhiteListConstants {
             "/api/register",
             "/api/register/activate",
             "/api/captcha/**",
-            "api/board",
+            "/api/board",
             "/api/post/detail/*", // 未登录状态下放行帖子查看的接口
             "/api/post/board/*", // 未登录状态下放行帖子查看的接口
+            "/api/post/feed", // 首页帖子流允许匿名访问
+            "/api/post/stream", // 有新帖时的推送，未登录也能收
             "/api/post/search", // 未登录状态下放行帖子查看的接口
+            "/api/post/ranking/top-liked", // 首页点赞榜允许匿名访问
+            "/api/title/exp-levels", // 经验称号进度信息允许匿名访问
             "/api/layout",
             "/api/statistics",
+            "/api/board-proposal/list", // 未登录也能看大家想建什么板块
+            "/api/brick/tips/*", // 帖子里各层收到的砖
+            "/api/file/raw/*", // 帖子里的图片和文件，知道网址就能看
     };
 }

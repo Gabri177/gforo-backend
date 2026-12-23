@@ -22,8 +22,18 @@ public class RoleValidator {
                 .stream()
                 .map(Role::getId)
                 .toList();
-        if (roleIds.stream().noneMatch(allRoleIds::contains))
+        if (!allRoleIds.containsAll(roleIds))
             throw new BusinessException(ResultCodeEnum.ROLE_NOT_EXISTS);
+    }
+
+    /** 只能把比自己低的身份给别人，不然管理员能把任何人变成站长。 */
+    public void checkAssignable(List<Long> roleIds) {
+
+        if (roleIds.isEmpty())
+            throw new BusinessException(ResultCodeEnum.ROLE_NOT_EXISTS);
+        for (Role role : roleService.getAllRoles())
+            if (roleIds.contains(role.getId()))
+                checkLevel(role.getLevel());
     }
 
     public Role checkRoleId (Long roleId) {

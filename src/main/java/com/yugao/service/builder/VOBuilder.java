@@ -1,5 +1,6 @@
 package com.yugao.service.builder;
 
+import com.yugao.domain.comment.Comment;
 import com.yugao.converter.CommentConverter;
 import com.yugao.converter.DiscussPostConverter;
 import com.yugao.converter.PermissionConverter;
@@ -93,6 +94,32 @@ public class VOBuilder {
         // 还没有封装点赞数量
 
         return currentPageItemVO;
+    }
+
+    // 列表页使用：作者、评论数、点赞数都只查一次，避免逐条查询
+    public List<CurrentPageItemVO> buildCurrentPageItemVOList(List<DiscussPost> posts) {
+
+        if (posts == null || posts.isEmpty())
+            return new ArrayList<>();
+
+        List<Long> postIds = posts.stream().map(DiscussPost::getId).toList();
+        Map<Long, User> userMap = userService.getUsersByIds(
+                        posts.stream().map(DiscussPost::getUserId).filter(Objects::nonNull).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, Long> commentCounts = commentService.countCommentsGroupByPostId(postIds);
+        Map<Long, Integer> likeCounts = likeService.countLikePosts(postIds);
+
+        List<CurrentPageItemVO> res = new ArrayList<>(posts.size());
+        for (DiscussPost post : posts) {
+            CurrentPageItemVO item = new CurrentPageItemVO();
+            item.setDiscussPosts(DiscussPostConverter.toSimpleDiscussPostVO(post));
+            item.setUser(UserConverter.toSimpleVO(userMap.get(post.getUserId())));
+            item.setCommentCount(commentCounts.getOrDefault(post.getId(), 0L));
+            item.setLikeCount(likeCounts.getOrDefault(post.getId(), 0));
+            res.add(item);
+        }
+        return res;
     }
 
     public AccessControlVO buildAccessControlVO(Long userId){
@@ -200,17 +227,6 @@ public class VOBuilder {
             return Collections.emptyList();
         }
 
-        // 获取举报人和被举报人的信息
-        Set<Long> reporterIds = reports.stream()
-                .map(Report::getReporterId)
-                .collect(Collectors.toSet());
-
-
-        Map<Long, SimpleUserVO> userMap = userService.getUsersByIds(reporterIds.stream().toList())
-                .stream()
-                .map(UserConverter::toSimpleVO)
-                .collect(Collectors.toMap(SimpleUserVO::getId, Function.identity()));
-
         // 获取帖子和评论信息
 
         Set<Long> commentIds = reports.stream()
@@ -218,7 +234,8 @@ public class VOBuilder {
                 .map(Report::getTargetId)
                 .collect(Collectors.toSet());
 
-        Map<Long, SimpleCommentVO> commentMap = commentService.findCommentsByIds(new ArrayList<>(commentIds))
+        List<Comment> comments = commentService.findCommentsByIds(new ArrayList<>(commentIds));
+        Map<Long, SimpleCommentVO> commentMap = comments
                 .stream()
                 .map(CommentConverter::toSimpleCommentVO)
                 .collect(Collectors.toMap(SimpleCommentVO::getId, Function.identity()));
@@ -235,10 +252,22 @@ public class VOBuilder {
         Set<Long> allPostIds = new HashSet<>(postIds);
         allPostIds.addAll(postIdsFromComments);
 
-        Map<Long, SimpleDiscussPostVO> postMap = discussPostService.getDiscussPostsByIds(new ArrayList<>(allPostIds))
+        List<DiscussPost> posts = discussPostService.getDiscussPostsByIds(new ArrayList<>(allPostIds));
+        Map<Long, SimpleDiscussPostVO> postMap = posts
                 .stream()
                 .map(DiscussPostConverter::toSimpleDiscussPostVO)
                 .collect(Collectors.toMap(SimpleDiscussPostVO::getId, Function.identity()));
+
+        // 举报的人，和写了被举报内容的人
+        Map<Long, Long> commentAuthors = comments.stream().collect(Collectors.toMap(Comment::getId, Comment::getUserId));
+        Map<Long, Long> postAuthors = posts.stream().collect(Collectors.toMap(DiscussPost::getId, DiscussPost::getUserId));
+        Set<Long> userIds = reports.stream().map(Report::getReporterId).collect(Collectors.toSet());
+        userIds.addAll(commentAuthors.values());
+        userIds.addAll(postAuthors.values());
+        Map<Long, SimpleUserVO> userMap = userService.getUsersByIds(new ArrayList<>(userIds))
+                .stream()
+                .map(UserConverter::toSimpleVO)
+                .collect(Collectors.toMap(SimpleUserVO::getId, Function.identity()));
 
         // 构建举报信息列表
         return reports.stream()
@@ -249,9 +278,14 @@ public class VOBuilder {
             reportInfoVO.setEntityType(report.getTargetType());
             reportInfoVO.setReason(report.getReason());
             reportInfoVO.setStatus(report.getStatus());
+            reportInfoVO.setHandleNote(report.getHandleNote());
+            Map<Long, Long> authors = report.getTargetType() == EntityTypeEnum.COMMENT ? commentAuthors : postAuthors;
+            reportInfoVO.setAuthor(userMap.get(authors.get(report.getTargetId())));
             if (report.getTargetType() == EntityTypeEnum.COMMENT){
-                reportInfoVO.setComment(commentMap.get(report.getTargetId()));
-                reportInfoVO.setPost(postMap.get(commentMap.get(report.getTargetId()).getPostId()));
+                SimpleCommentVO comment = commentMap.get(report.getTargetId());
+                reportInfoVO.setComment(comment);
+                // 回复可能已经删掉了
+                reportInfoVO.setPost(comment == null ? null : postMap.get(comment.getPostId()));
             } else {
                 reportInfoVO.setPost(postMap.get(report.getTargetId()));
             }

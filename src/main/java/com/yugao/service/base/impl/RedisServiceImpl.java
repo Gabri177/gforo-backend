@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -29,6 +31,14 @@ public class RedisServiceImpl implements RedisService {
     @Override
     public String get(String key) {
         return redisTemplate.opsForValue().get(key);
+    }
+
+    @Override
+    public List<String> multiGet(List<String> keys) {
+        if (keys == null || keys.isEmpty())
+            return Collections.emptyList();
+        List<String> values = redisTemplate.opsForValue().multiGet(keys);
+        return values == null ? Collections.emptyList() : values;
     }
 
 
@@ -76,24 +86,12 @@ public class RedisServiceImpl implements RedisService {
 
     @Override
     public void increment(String key, int i) {
-        String value = redisTemplate.opsForValue().get(key);
-        if (value == null) {
-            redisTemplate.opsForValue().set(key, String.valueOf(i));
-        } else {
-            int newValue = Integer.parseInt(value) + i;
-            redisTemplate.opsForValue().set(key, String.valueOf(newValue));
-        }
+        redisTemplate.opsForValue().increment(key, i);
     }
 
     @Override
     public void decrement(String key, int i) {
-        String value = redisTemplate.opsForValue().get(key);
-        if (value == null) {
-            redisTemplate.opsForValue().set(key, String.valueOf(-i));
-        } else {
-            int newValue = Integer.parseInt(value) - i;
-            redisTemplate.opsForValue().set(key, String.valueOf(newValue));
-        }
+        redisTemplate.opsForValue().decrement(key, i);
     }
 
     @Override

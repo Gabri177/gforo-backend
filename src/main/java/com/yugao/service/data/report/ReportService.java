@@ -1,5 +1,6 @@
 package com.yugao.service.data.report;
 
+import com.yugao.enums.EntityTypeEnum;
 import com.yugao.domain.report.Report;
 import com.yugao.enums.StatusEnum;
 
@@ -20,4 +21,6 @@ public interface ReportService {
     void deleteReport(Long reportId);
 
     void updateReportStatus(Long reportId, StatusEnum status);
+
+    boolean isPending(Long reporterId, EntityTypeEnum targetType, Long targetId);
 }

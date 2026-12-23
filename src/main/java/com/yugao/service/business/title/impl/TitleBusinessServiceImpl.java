@@ -1,5 +1,6 @@
 package com.yugao.service.business.title.impl;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.converter.TitleConverter;
 import com.yugao.domain.title.UserExpLog;
 import com.yugao.domain.title.Title;
@@ -8,32 +9,45 @@ import com.yugao.dto.title.AddTitleDTO;
 import com.yugao.dto.title.UpdateTitleDTO;
 import com.yugao.enums.EntityTypeEnum;
 import com.yugao.enums.ResultCodeEnum;
+import com.yugao.enums.TitleConditionTypeEnum;
 import com.yugao.exception.BusinessException;
+import com.yugao.mapper.title.UserTitleMapper;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
 import com.yugao.service.business.title.TitleBusinessService;
+import com.yugao.service.data.notification.NotificationService;
 import com.yugao.service.data.title.*;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.util.security.SecurityUtils;
-import com.yugao.vo.title.TitleVO;
+import com.yugao.vo.title.TitlePeoplePageVO;
+import com.yugao.vo.title.TitlePersonVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class TitleBusinessServiceImpl implements TitleBusinessService {
 
+    /** 自己选了不佩戴 */
+    private static final long WEAR_NOTHING = 0;
+
     private final UserService userService;
     private final UserExpLogService userExpLogService;
     private final UserTitleService userTitleService;
+    private final UserTitleMapper userTitleMapper;
     private final TitleService titleService;
     private final EventHandler eventHandler;
     private final UserValidator userValidator;
+    private final NotificationService notificationService;
 
     @Override
     public void addExp(Long userId, int value, String reason, EntityTypeEnum relatedType, Long relatedId) {
@@ -66,16 +80,11 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
 
         if (userId == null)
             userId = SecurityUtils.mustGetLoginUserId();
-
         userValidator.validateUserIdExists(userId);
-        refreshUserExpTitle(userId);
-        List<Long> titleIds = userTitleService.getTitleIdsByUserId(userId);
-        System.out.println(titleIds);
-        List<TitleVO> titles = titleService.getTitlesByIds(titleIds)
+        return ResultResponse.success(titleService.getTitlesByIds(userTitleService.getTitleIdsByUserId(userId))
                 .stream()
                 .map(TitleConverter::toTitleVO)
-                .toList();
-        return ResultResponse.success(titles);
+                .toList());
     }
 
     @Override
@@ -86,79 +95,190 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
     }
 
     @Override
+    public ResponseEntity<ResultFormat> getExpTitleList() {
+
+        return ResultResponse.success(
+                titleService.getAllExpTitles().stream()
+                        .map(TitleConverter::toTitleVO)
+                        .toList()
+        );
+    }
+
+    @Override
+    public ResponseEntity<ResultFormat> getAllTitles() {
+
+        return ResultResponse.success(titleService.getAllWithHolders());
+    }
+
+    @Override
+    public ResponseEntity<ResultFormat> getTitlePeople(Long titleId, String keyword, Integer currentPage, Integer pageSize) {
+
+        Page<TitlePersonVO> page = new Page<>(currentPage, pageSize);
+        List<TitlePersonVO> people = keyword == null || keyword.isBlank()
+                ? userTitleMapper.findHolders(page, titleId)
+                : userTitleMapper.searchPeople(page, titleId, keyword.trim());
+        return ResultResponse.success(new TitlePeoplePageVO(page.getTotal(), people));
+    }
+
+    @Override
     public ResponseEntity<ResultFormat> setUserTitle(Long titleId) {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
-        if (!userTitleService.getTitleIdsByUserId(userId).contains(titleId)) {
+        if (titleId != WEAR_NOTHING && !userTitleService.getTitleIdsByUserId(userId).contains(titleId))
             throw new BusinessException(ResultCodeEnum.TITLE_NOT_GRANTED);
+        userTitleMapper.wear(userId, titleId);
+        return ResultResponse.success(null);
+    }
+
+    @Override
+    @Transactional
+    public ResponseEntity<ResultFormat> updateTitle(UpdateTitleDTO dto) {
+
+        Title title = mustGet(dto.getId());
+        String name = dto.getName().trim();
+        if (titleService.isNameTaken(name, title.getId()))
+            throw new BusinessException(ResultCodeEnum.TITLE_NAME_TAKEN);
+        title.setName(name);
+        title.setDescription(dto.getDescription() == null ? "" : dto.getDescription().trim());
+        // 没填的是 null，更新时会跳过
+        title.setIconUrl(dto.getIconUrl());
+        title.setEffect(dto.getEffect());
+        title.setFileMb(dto.getFileMb());
+
+        Integer exp = dto.getConditionValue();
+        boolean moved = exp != null && !exp.equals(title.getConditionValue());
+        if (moved) {
+            // 最低一级是刚注册的人用的，一定是 0；管理员发的称号没有经验要求
+            if (!isLevel(title) || title.getConditionValue() == 0 || exp == 0)
+                throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
+            checkLevelFree(exp);
+            title.setConditionValue(exp);
         }
-        User curUser = userService.getUserById(userId);
-        curUser.setTitleId(titleId);
-        userService.updateUser(curUser);
-        return ResultResponse.success(null);
-    }
-
-    @Override
-    public ResponseEntity<ResultFormat> updateTitle(UpdateTitleDTO updateTitleDTO) {
-
-        Title title = titleService.getTitleById(updateTitleDTO.getId());
-        if (title == null)
-            throw new BusinessException(ResultCodeEnum.TITLE_NOT_EXIST);
-        title.setName(updateTitleDTO.getName());
-        title.setDescription(updateTitleDTO.getDescription());
         titleService.updateTitle(title);
+        // 要求提高了，已经得到的人不收回
+        if (moved)
+            giveToQualified(title);
         return ResultResponse.success(null);
     }
 
     @Override
+    @Transactional
     public ResponseEntity<ResultFormat> deleteTitle(Long titleId) {
 
-        Title title = titleService.getTitleById(titleId);
-        if (title == null)
-            throw new BusinessException(ResultCodeEnum.TITLE_NOT_EXIST);
+        Title title = mustGet(titleId);
         if (title.getBuildin() == 1)
             throw new BusinessException(ResultCodeEnum.TITLE_BUILTIN);
-        // 删除称号
-        titleService.delete(titleId);
-        // 删除用户称号
         userTitleService.deleteUserTitleByTitleId(titleId);
+        userTitleMapper.takeOff(titleId, null);
+        titleService.delete(titleId);
         return ResultResponse.success(null);
     }
 
     @Override
+    @Transactional
     public ResponseEntity<ResultFormat> grantTitle(Long userId, Long titleId) {
 
-        Title title = titleService.getTitleById(titleId);
-        if (title == null)
-            throw new BusinessException(ResultCodeEnum.TITLE_NOT_EXIST);
+        Title title = mustGet(titleId);
+        // 等级称号看经验，不能直接发
+        if (isLevel(title))
+            throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
         userValidator.validateUserIdExists(userId);
-        // 写入用户称号表
-        userTitleService.addUserTitle(userId, titleId);
-        // 发送称号变更事件
+        if (userTitleMapper.grant(userId, titleId, LocalDateTime.now()) == 0)
+            return ResultResponse.success(null);
+        // 一直戴着自己最高等级的人，说明没有特意选过，直接换上新得到的
+        Title highest = highestLevel(new HashSet<>(userTitleService.getTitleIdsByUserId(userId)));
+        userTitleMapper.wearIfFollowing(userId, highest == null ? null : highest.getId(), titleId);
         eventHandler.notifyNewTitle(userId, titleId);
         return ResultResponse.success(null);
     }
 
     @Override
-    public ResponseEntity<ResultFormat> addTitle(AddTitleDTO addTitleDTO) {
+    @Transactional
+    public ResponseEntity<ResultFormat> revokeTitle(Long userId, Long titleId) {
 
-        titleService.addTitle(TitleConverter.toTitle(addTitleDTO));
+        if (isLevel(mustGet(titleId)))
+            throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
+        userTitleService.deleteUserTitle(userId, titleId);
+        userTitleMapper.takeOff(titleId, userId);
+        // 旧通知不撤掉的话，以后再发同一个称号，对方就收不到通知
+        notificationService.withdraw(userId, titleId, EntityTypeEnum.TITLE);
         return ResultResponse.success(null);
     }
 
     @Override
+    @Transactional
+    public ResponseEntity<ResultFormat> addTitle(AddTitleDTO addTitleDTO) {
+
+        Title title = TitleConverter.toTitle(addTitleDTO);
+        if (titleService.isNameTaken(title.getName(), null))
+            throw new BusinessException(ResultCodeEnum.TITLE_NAME_TAKEN);
+        if (isLevel(title))
+            checkLevelFree(title.getConditionValue());
+        titleService.addTitle(title);
+        if (isLevel(title))
+            giveToQualified(title);
+        return ResultResponse.success(title.getId());
+    }
+
+    /** 经验变了以后，看看有没有升级。一次涨过好几级时每一级都给，只通知最高的那个 */
+    @Override
+    @Transactional
     public void refreshUserExpTitle(Long userId) {
+
         User user = userService.getUserById(userId);
-        int exp = user.getExpPoints();
-
-        Title bestFit = titleService.findBestFitTitleByExp(exp);
-        List<Long> titleIds = userTitleService.getTitleIdsByUserId(userId);
-
-        if (!titleIds.contains(bestFit.getId())) {
-            // 写入用户称号表
-            userTitleService.addUserTitle(userId, bestFit.getId());
-            // 发送称号变更事件
-            eventHandler.notifyNewTitle(userId, bestFit.getId());
+        if (user == null)
+            return;
+        Set<Long> owned = new HashSet<>(userTitleService.getTitleIdsByUserId(userId));
+        Title before = highestLevel(owned);
+        Title gained = null;
+        // 从低到高
+        for (Title level : titleService.getAllExpTitles()) {
+            if (level.getConditionValue() <= user.getExpPoints() && !owned.contains(level.getId())
+                    && userTitleMapper.grant(userId, level.getId(), LocalDateTime.now()) > 0)
+                gained = level;
         }
+        // 补上的是中间漏掉的等级，不用打扰
+        if (gained == null || before != null && gained.getConditionValue() < before.getConditionValue())
+            return;
+        userTitleMapper.wearIfFollowing(userId, before == null ? null : before.getId(), gained.getId());
+        eventHandler.notifyNewTitle(userId, gained.getId());
+    }
+
+    private static boolean isLevel(Title title) {
+        return title.getConditionType() == TitleConditionTypeEnum.EXP;
+    }
+
+    private Title mustGet(Long titleId) {
+        Title title = titleService.getTitleById(titleId);
+        if (title == null)
+            throw new BusinessException(ResultCodeEnum.TITLE_NOT_EXIST);
+        return title;
+    }
+
+    private void checkLevelFree(Integer exp) {
+        if (titleService.getAllExpTitles().stream().anyMatch(level -> exp.equals(level.getConditionValue())))
+            throw new BusinessException(ResultCodeEnum.TITLE_LEVEL_TAKEN);
+    }
+
+    private Title highestLevel(Set<Long> owned) {
+        return titleService.getAllExpTitles().stream()
+                .filter(level -> owned.contains(level.getId()))
+                .reduce((lower, higher) -> higher)
+                .orElse(null);
+    }
+
+    /** 新加一个等级，或者改了要求：经验已经够的人马上得到。人可能很多，不逐个通知 */
+    private void giveToQualified(Title title) {
+        Integer exp = title.getConditionValue();
+        userTitleMapper.grantByExp(title.getId(), exp, LocalDateTime.now());
+        Long below = null;
+        Integer next = null;
+        for (Title level : titleService.getAllExpTitles()) {
+            if (level.getConditionValue() < exp)
+                below = level.getId();
+            else if (level.getConditionValue() > exp && next == null)
+                next = level.getConditionValue();
+        }
+        userTitleMapper.wearByExp(title.getId(), below, exp, next);
     }
 }

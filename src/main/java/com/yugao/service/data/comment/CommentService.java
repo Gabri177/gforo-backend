@@ -12,6 +12,9 @@ public interface CommentService {
 
     Long getCommentCountByPostId(Long postId);
 
+    // 一次查出多个帖子的评论数，没有评论的帖子不在结果里
+    Map<Long, Long> countCommentsGroupByPostId(List<Long> postIds);
+
     Long getCommentCountByPostIds(List<Long> postIds);
 
     List<Comment> getCommentListByUserId(Long userId, Integer currentPage, Integer pageSize, Boolean isAsc);

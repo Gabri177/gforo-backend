@@ -1,5 +1,6 @@
 package com.yugao.service.business.admin.impl;
 
+import com.yugao.service.business.brick.BrickReward;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.enums.EntityTypeEnum;
@@ -27,6 +28,7 @@ public class AdminCommentServiceImpl implements AdminCommentService {
     private final DiscussPostService discussPostService;
     private final BoardPosterService boardPosterService;
     private final EventHandler eventHandler;
+    private final BrickReward brickReward;
 
     @Override
     public ResponseEntity<ResultFormat> getCommentList(Long boardId, Long currentPage, Integer pageSize, Boolean isAsc) {
@@ -57,6 +59,7 @@ public class AdminCommentServiceImpl implements AdminCommentService {
                 throw new BusinessException(ResultCodeEnum.NO_PERMISSION);
         }
         commentService.deleteComment(commentId);
+        brickReward.commentDeleted(commentId);
         // 通知用户评论被删除事件
         eventHandler.handleExpChange(comment.getUserId(), EntityTypeEnum.COMMENT, commentId, -1);
         // 通知用户评论被删除事件

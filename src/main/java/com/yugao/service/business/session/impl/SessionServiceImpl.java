@@ -53,6 +53,13 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
+    public void removeAllSessions(Long userId) {
+        getSessions(userId).forEach(session -> channelRegistry.remove(userId.toString(), session.getDeviceId()));
+        redisService.delete(RedisKeyConstants.buildUserSessionKey(userId));
+        onlineUserHandler.recordOffline(userId);
+    }
+
+    @Override
     public void keepSessionMax(Long userId, int max) {
         String key = RedisKeyConstants.buildUserSessionKey(userId);
         long sessionCount = redisService.zCard(key);

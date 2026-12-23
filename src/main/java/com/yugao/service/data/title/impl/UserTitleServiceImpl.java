@@ -7,7 +7,6 @@ import com.yugao.service.data.title.UserTitleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -16,22 +15,6 @@ import java.util.stream.Collectors;
 public class UserTitleServiceImpl implements UserTitleService {
 
     private final UserTitleMapper userTitleMapper;
-
-    @Override
-    public void addUserTitle(UserTitle userTitle) {
-
-        userTitleMapper.insert(userTitle);
-    }
-
-    @Override
-    public void addUserTitle(Long userId, Long titleId) {
-
-        UserTitle userTitle = new UserTitle();
-        userTitle.setUserId(userId);
-        userTitle.setTitleId(titleId);
-        userTitle.setGainTime(LocalDateTime.now());
-        userTitleMapper.insert(userTitle);
-    }
 
     @Override
     public Long getUserTitlesCount(Long userId) {
@@ -59,6 +42,14 @@ public class UserTitleServiceImpl implements UserTitleService {
 
         LambdaQueryWrapper<UserTitle> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(UserTitle::getTitleId, titleId);
+        userTitleMapper.delete(queryWrapper);
+    }
+
+    @Override
+    public void deleteUserTitle(Long userId, Long titleId) {
+
+        LambdaQueryWrapper<UserTitle> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(UserTitle::getUserId, userId).eq(UserTitle::getTitleId, titleId);
         userTitleMapper.delete(queryWrapper);
     }
 }

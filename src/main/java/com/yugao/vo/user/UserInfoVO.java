@@ -34,5 +34,7 @@ public class UserInfoVO {
 
     private Integer getLikeCount;
 
+    private Integer expPoints;
+
     private SimpleTitleVO title;
 }

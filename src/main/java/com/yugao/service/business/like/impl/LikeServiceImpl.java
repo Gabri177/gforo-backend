@@ -1,5 +1,10 @@
 package com.yugao.service.business.like.impl;
 
+import com.yugao.service.business.brick.BrickReward;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
@@ -26,6 +31,7 @@ public class LikeServiceImpl implements LikeService {
     private final DiscussPostService discussPostService;
     private final CommentService commentService;
     private final EventHandler eventHandler;
+    private final BrickReward brickReward;
     private final TitleBusinessService titleBusinessService;
 
     private void incrPostLike(Long postId){
@@ -92,6 +98,7 @@ public class LikeServiceImpl implements LikeService {
             titleBusinessService.addExp(targetUserId, 1, "被点赞帖子", EntityTypeEnum.POST, postId);
             // 通知用户
             eventHandler.notifyLike(targetUserId, postId, true);
+            brickReward.postLiked(post, userId);
         }
 
         return ResultResponse.success(null);
@@ -127,6 +134,7 @@ public class LikeServiceImpl implements LikeService {
             titleBusinessService.addExp(targetUserId, 1, "被点赞评论", EntityTypeEnum.COMMENT, commentId);
             // 通知用户
             eventHandler.notifyLike(targetUserId, commentId, false);
+            brickReward.commentLiked(comment, userId);
         }
         return ResultResponse.success(null);
     }
@@ -138,6 +146,20 @@ public class LikeServiceImpl implements LikeService {
         if (!redisService.hasKey(key))
             return 0;
         return Integer.parseInt(redisService.get(key));
+    }
+
+    @Override
+    public Map<Long, Integer> countLikePosts(List<Long> postIds) {
+        if (postIds == null || postIds.isEmpty())
+            return Collections.emptyMap();
+        List<String> values = redisService.multiGet(postIds.stream()
+                .map(id -> RedisKeyConstants.buildLikeKeyWithTargetId(id, LikeTypeEnum.POST))
+                .toList());
+        Map<Long, Integer> res = new HashMap<>();
+        for (int i = 0; i < postIds.size() && i < values.size(); i++) {
+            res.put(postIds.get(i), values.get(i) == null ? 0 : Integer.parseInt(values.get(i)));
+        }
+        return res;
     }
 
     @Override

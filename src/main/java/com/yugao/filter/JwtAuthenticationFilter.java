@@ -49,46 +49,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         String token = request.getHeader("Authorization");
         String deviceId = request.getHeader("gforo-deviceId");
+        boolean isWhiteListed = Arrays.stream(SecurityWhiteListConstants.URLS)
+                .anyMatch(pattern -> antPathMatcher.match(pattern, path));
 
-        System.out.println("deviceId: " + deviceId);
-        if (Arrays.stream(SecurityWhiteListConstants.URLS)
-                .anyMatch(pattern -> antPathMatcher.match(pattern, path)) && (
-                        token == null || !token.startsWith("Bearer ")
-                )) {
+        if (isWhiteListed) {
+            if (token != null && token.startsWith("Bearer ") && deviceId != null) {
+                authenticateIfPossible(token, deviceId);
+            }
             filterChain.doFilter(request, response);
             return;
         }
 
         if (token != null && token.startsWith("Bearer ") && deviceId != null) {
-            token = token.replace("Bearer ", "");
-            String userId = jwtUtil.getUserIdWithToken(token);
+            if (authenticateIfPossible(token, deviceId)) {
+                filterChain.doFilter(request, response);
+                return ;
+            }
+            String pureToken = token.replace("Bearer ", "");
+            String userId = jwtUtil.getUserIdWithToken(pureToken);
             if (userId != null) {
-                // 查询 Redis 中的 access token
-                boolean res = tokenHandler.verifyUserAccessToken(token, deviceId);
-                if (res) {
-                    User user = userHandler.getUser(Long.parseLong(userId));
-                    Integer userLevel = permissionHandler.getUserRoleLevel(user.getId());
-//                    log.info("log userLevel: {}", userLevel);
-                    List<String> permissionCodes =
-                                permissionHandler.getPermissionCodesByUserId(user.getId());
-                    // System.out.println("permissionCodes: " + permissionCodes);
-                    LoginUser loginUser = new LoginUser(
-                            user.getId(),
-                            user.getUsername(),
-                            user.getPassword(),
-                            userLevel,
-                            deviceId,
-                            permissionCodes
-                    );
-                    // BeanUtils.copyProperties(user, loginUser);
-                    System.out.println("loginUser: " + loginUser);
-                    // 将用户信息存入 SecurityContext 否则 Security 会认为用户未登录 并栏截请求
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
-                    filterChain.doFilter(request, response);
-                    return;
-                }
                 sendJsonErrorResponse(response, HttpStatus.UNAUTHORIZED.value(), ResultCodeEnum.ACCESSION_EXPIRED);
                 return ;
             }
@@ -96,6 +75,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return ;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private boolean authenticateIfPossible(String bearerToken, String deviceId) {
+        String token = bearerToken.replace("Bearer ", "");
+        String userId = jwtUtil.getUserIdWithToken(token);
+        if (userId == null) {
+            SecurityContextHolder.clearContext();
+            return false;
+        }
+
+        boolean verified = tokenHandler.verifyUserAccessToken(token, deviceId);
+        if (!verified) {
+            SecurityContextHolder.clearContext();
+            return false;
+        }
+
+        User user = userHandler.getUser(Long.parseLong(userId));
+        Integer userLevel = permissionHandler.getUserRoleLevel(user.getId());
+        List<String> permissionCodes = permissionHandler.getPermissionCodesByUserId(user.getId());
+        LoginUser loginUser = new LoginUser(
+                user.getId(),
+                user.getUsername(),
+                user.getPassword(),
+                userLevel,
+                deviceId,
+                permissionCodes
+        );
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return true;
     }
 
 

@@ -14,11 +14,14 @@ This guide helps you set up and run the Gforo forum project including backend, d
 1. Ensure [Docker](https://www.docker.com/products/docker-desktop) and [Docker Compose](https://docs.docker.com/compose/) are installed.
 2. ⚠️ **If you plan to use email verification, edit `application.yml` first:**
    - Update the `spring.mail` section with your **SMTP server**, email, and password (e.g. for Gmail use `smtp.gmail.com`, port `587`).
-3. ⚠️ **If your computer uses x86 architecture, remove all `platform: linux/amd64` lines** from the Docker Compose YAML file before deployment.
-4. Navigate to the deployment directory:
+3. Navigate to the project root:
    ```bash
    git clone https://github.com/Gabri177/gforo-backend.git
-   cd gforo-backend/deploy
+   cd gforo-backend
+   ```
+4. Build the backend jar:
+   ```bash
+   ./mvnw -DskipTests package
    ```
 5. Start all backend and infrastructure services:
    ```bash
@@ -30,11 +33,14 @@ This guide helps you set up and run the Gforo forum project including backend, d
 1. 请确保已安装 [Docker](https://www.docker.com/products/docker-desktop) 和 [Docker Compose](https://docs.docker.com/compose/)。
 2. ⚠️ **如果需要使用邮箱验证功能，请先修改 `application.yml` 配置文件：**
    - 在 `spring.mail` 下配置你自己的 **SMTP 邮件服务器**、邮箱账号及密码（例如使用 Gmail：`smtp.gmail.com`，端口 `587`）。
-3. ⚠️ **如果你使用的是 x86 架构计算机，请在部署前删除 Docker Compose 文件中所有 `platform: linux/amd64` 的语句。**
-4. 进入部署目录：
+3. 进入项目根目录：
    ```bash
    git clone https://github.com/Gabri177/gforo-backend.git
-   cd gforo-backend/deploy
+   cd gforo-backend
+   ```
+4. 先构建后端 jar：
+   ```bash
+   ./mvnw -DskipTests package
    ```
 5. 启动后端与基础设施容器：
    ```bash
@@ -53,7 +59,7 @@ This guide helps you set up and run the Gforo forum project including backend, d
    ```
 2. Replace the default frontend environment configuration:
    ```bash
-   cp ./deploy/frontend/.env.development ./gforo-frontend/.env.development
+   cp ./frontend.env.development ./gforo-frontend/.env.development
    ```
 3. Navigate to the frontend directory and run the dev server:
    ```bash
@@ -69,7 +75,7 @@ This guide helps you set up and run the Gforo forum project including backend, d
    ```
 2. 替换默认的前端环境变量配置文件：
    ```bash
-   cp ./deploy/frontend/.env.development ./gforo-frontend/.env.development
+   cp ./frontend.env.development ./gforo-frontend/.env.development
    ```
 3. 进入前端目录并运行开发服务器：
    ```bash
@@ -280,7 +286,4 @@ You can try out the deployed version of Gforo here:
 <img width="930" alt="iShot_2025-05-28_02 10 11" src="https://github.com/user-attachments/assets/a4eb049f-ae09-4880-95df-c5b4749abfcd" />
 <img width="1430" alt="iShot_2025-05-25_04 17 00" src="https://github.com/user-attachments/assets/7f795e14-b0a4-45ff-900a-c19393a65c1e" />
 <img width="1393" alt="iShot_2025-05-25_04 16 25" src="https://github.com/user-attachments/assets/e75d8e66-5597-4595-90f9-4887fa4aa2ee" />
-
-
-
 

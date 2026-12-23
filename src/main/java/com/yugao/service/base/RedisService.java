@@ -1,5 +1,6 @@
 package com.yugao.service.base;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -8,6 +9,9 @@ public interface RedisService {
     void set(String key, String value);
 
     String get(String key);
+
+    // 批量读取，返回顺序与 keys 一致，不存在的为 null
+    List<String> multiGet(List<String> keys);
 
     void set(String key, String value, long timeout, TimeUnit unit);
 

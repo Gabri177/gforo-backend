@@ -45,6 +45,12 @@ public final class RedisKeyConstants {
     // 点赞相关
     private static final String LIKE = "like";
 
+    // 帖子点赞榜（只缓存帖子id）
+    public static final String POST_LIKE_RANKING = "post_like_ranking";
+
+    /** 有新帖或帖子被删时，在这个频道里广播 */
+    public static final String POST_STREAM = "post:stream";
+
     // 聊天相关
     private static final String CHAT_LIMITED = "chat_limit";
 

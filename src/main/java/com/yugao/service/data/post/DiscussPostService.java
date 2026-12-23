@@ -13,7 +13,18 @@ public interface DiscussPostService {
 
     List<DiscussPost> getDiscussPostsByIds(List<Long> ids);
 
+    // 只取 id 和发布时间，用于计算榜单
+    List<DiscussPost> listVisiblePostIds(List<Long> boardIds);
+
+    List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit);
+
+    Long countFeedPosts(List<Long> boardIds);
+
+    List<DiscussPost> searchDiscussPosts(String keyword, int current, int limit);
+
     Long getDiscussPostRows(Long userId, Long boardId);
+
+    Long countSearchDiscussPosts(String keyword);
 
     List<Long> getDiscussPostIdsByBoardId(Long boardId);
 

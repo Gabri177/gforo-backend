@@ -20,6 +20,8 @@ public class TitleConverter {
         titleVO.setConditionType(title.getConditionType());
         titleVO.setConditionValue(title.getConditionValue());
         titleVO.setIconUrl(title.getIconUrl());
+        titleVO.setEffect(title.getEffect());
+        titleVO.setFileMb(title.getFileMb());
         titleVO.setBuildin(title.getBuildin());
         return titleVO;
     }
@@ -32,14 +34,21 @@ public class TitleConverter {
         simpleTitleVO.setId(title.getId());
         simpleTitleVO.setTitleName(title.getName());
         simpleTitleVO.setTitleDesc(title.getDescription());
+        simpleTitleVO.setConditionType(title.getConditionType());
+        simpleTitleVO.setIconUrl(title.getIconUrl());
+        simpleTitleVO.setEffect(title.getEffect());
         return simpleTitleVO;
     }
 
     public static Title toTitle(AddTitleDTO dto){
         Title title = new Title();
-        title.setName(dto.getName());
-        title.setDescription(dto.getDescription());
-        title.setConditionType(TitleConditionTypeEnum.SYSTEM);
+        title.setName(dto.getName().trim());
+        title.setDescription(dto.getDescription() == null ? "" : dto.getDescription().trim());
+        title.setConditionType(dto.getConditionValue() == null ? TitleConditionTypeEnum.SYSTEM : TitleConditionTypeEnum.EXP);
+        title.setConditionValue(dto.getConditionValue());
+        title.setIconUrl(dto.getIconUrl());
+        title.setEffect(dto.getEffect());
+        title.setFileMb(dto.getFileMb());
         return title;
     }
 

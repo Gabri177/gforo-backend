@@ -29,6 +29,7 @@ public class PostConverter {
         vo.setLikeCount(likeCount);
         vo.setIsLike(isLike);
         vo.setType(discussPost.getType());
+        vo.setBoardId(discussPost.getBoardId());
         vo.setAuthorTitle(authorTitle);
         return vo;
     }

@@ -6,6 +6,7 @@ import com.yugao.domain.user.User;
 import com.yugao.enums.CommentEntityTypeEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.ResultCodeEnum;
+import com.yugao.enums.StatusEnum;
 import com.yugao.service.data.comment.CommentService;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.handler.UserHandler;
@@ -41,9 +42,12 @@ public class CommentValidator {
         } else if (entityType == CommentEntityTypeEnum.POST_COMMENT_FLOOR) {
 //            System.out.println("entityId: " + entityId);
             Comment curComment = commentService.findCommentById(entityId);
-            if (curComment == null){
+            // 楼层或帖子刚被删掉时要报错，不然提示发表成功，内容却谁也看不到
+            if (curComment == null || curComment.getStatus() == StatusEnum.DELETED){
                 throw new BusinessException(ResultCodeEnum.COMMENT_ENTITY_NOT_FOUND);
             }
+            if (discussPostService.getDiscussPostById(curComment.getPostId()) == null)
+                throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
             if (targetId != 0){
                 // 1111111111111111111
                 User targetUser = userHandler.getUser(targetId);

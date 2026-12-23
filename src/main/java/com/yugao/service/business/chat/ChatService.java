@@ -3,6 +3,7 @@ package com.yugao.service.business.chat;
 
 import com.yugao.dto.chat.ChatSessionDTO;
 import com.yugao.vo.chat.MessageVO;
+import com.yugao.vo.user.SimpleUserVO;
 
 import java.util.List;
 
@@ -13,6 +14,12 @@ public interface ChatService {
 
     // 获取指定会话的所有消息
     List<MessageVO> getMessagesForSession(Long sessionId);
+
+    // 搜索可发起私聊的用户
+    List<SimpleUserVO> searchUsers(String keyword, Integer limit);
+
+    // 按消息内容搜索当前用户的会话
+    List<ChatSessionDTO> searchSessions(String keyword, Integer limit);
 
     // 初始化与目标用户的私信会话（若无则创建）
     void initSession(Long targetUserId);
