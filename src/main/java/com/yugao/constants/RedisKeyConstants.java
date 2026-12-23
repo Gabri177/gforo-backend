@@ -49,6 +49,7 @@ public final class RedisKeyConstants {
 
     /** 有新帖或帖子被删时，在这个频道里广播 */
     public static final String POST_STREAM = "post:stream";
+    public static final String NOTICE_STREAM = "notice:stream";
 
 
     // 图形验证码

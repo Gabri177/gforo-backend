@@ -117,8 +117,10 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
         if (!comment.getUserId().equals(currentUserId))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
         contentGuard.words(commonContentDTO.getContent());
+        String before = comment.getContent();
         comment.setContent(commonContentDTO.getContent());
         commentService.updateComment(comment);
+        replyNotifier.edited(before, comment.getContent(), currentUserId, EntityTypeEnum.COMMENT, comment.getId());
         return ResultResponse.success(null);
     }
 

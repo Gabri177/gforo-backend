@@ -176,6 +176,7 @@ public class PostServiceImpl implements PostService {
         if (!userId.equals(post.getUserId()))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
         contentGuard.words(commonContentDTO.getTitle(), commonContentDTO.getContent());
+        String before = post.getContent();
         post.setTitle(commonContentDTO.getTitle());
         post.setContent(commonContentDTO.getContent());
         // 改的时候可能刚好有人回复，这两项不要写回去
@@ -185,6 +186,7 @@ public class PostServiceImpl implements PostService {
 
         // 异步更新搜索引擎中的帖子
         eventHandler.handleSavePost(post);
+        replyNotifier.edited(before, post.getContent(), userId, EntityTypeEnum.POST, post.getId());
         return ResultResponse.success(null);
     }
 

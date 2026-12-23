@@ -3,7 +3,6 @@ package com.yugao.service.business.community;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.notification.Notification;
 import com.yugao.domain.post.DiscussPost;
-import com.yugao.domain.user.User;
 import com.yugao.enums.EntityTypeEnum;
 import com.yugao.enums.NotificationTypeEnum;
 import com.yugao.enums.StatusEnum;
@@ -16,19 +15,23 @@ import org.springframework.stereotype.Component;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** 有人发帖或回复时，告诉被 @ 的人和收藏了这个帖子的人。出错不影响发言。 */
+/** 有人发帖或回复时，告诉被 @ 的人、被引用的帖子的作者，和收藏了这个帖子的人。出错不影响发言。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ReplyNotifier {
 
     private final Mentions mentions;
+    private final Quotes quotes;
     private final CommunityMapper mapper;
     private final NotificationService notificationService;
 
@@ -46,7 +49,7 @@ public class ReplyNotifier {
                 Set<Long> done = new HashSet<>(List.of(comment.getUserId()));
                 if (direct != null)
                     done.add(direct);
-                mention(comment.getContent(), comment.getUserId(), EntityTypeEnum.COMMENT, comment.getId(), done);
+                tell(null, comment.getContent(), comment.getUserId(), EntityTypeEnum.COMMENT, comment.getId(), done);
                 favorites(comment, done);
             } catch (Exception e) {
                 log.warn("回复 {} 的提醒没发出去", comment.getId(), e);
@@ -57,19 +60,48 @@ public class ReplyNotifier {
     public void posted(DiscussPost post) {
         later.execute(() -> {
             try {
-                mention(post.getContent(), post.getUserId(), EntityTypeEnum.POST, post.getId(), new HashSet<>(List.of(post.getUserId())));
+                tell(null, post.getContent(), post.getUserId(), EntityTypeEnum.POST, post.getId(), new HashSet<>(List.of(post.getUserId())));
             } catch (Exception e) {
                 log.warn("帖子 {} 的提醒没发出去", post.getId(), e);
             }
         });
     }
 
-    private void mention(String content, Long from, EntityTypeEnum type, Long entityId, Set<Long> done) {
-        for (User user : mentions.in(content)) {
-            if (done.contains(user.getId()) || mapper.hasBlocked(user.getId(), from))
+    /** 改过以后，只告诉新加上的人。原来就 @ 过、引用过的，不再提醒一次。 */
+    public void edited(String before, String after, Long author, EntityTypeEnum type, Long entityId) {
+        if (Objects.equals(before, after))
+            return;
+        later.execute(() -> {
+            try {
+                tell(before, after, author, type, entityId, new HashSet<>(List.of(author)));
+            } catch (Exception e) {
+                log.warn("{} {} 改过后的提醒没发出去", type, entityId, e);
+            }
+        });
+    }
+
+    /** 先告诉被 @ 的，再告诉被引用的，每人一条，一共最多 Mentions.MAX 个人。before 是改之前的内容，新发的是 null。 */
+    private void tell(String before, String content, Long from, EntityTypeEnum type, Long entityId, Set<Long> done) {
+        if (before != null) {
+            mentions.in(before).forEach(user -> done.add(user.getId()));
+            done.addAll(quotes.authorsIn(before));
+        }
+        Map<Long, NotificationTypeEnum> people = new LinkedHashMap<>();
+        mentions.in(content).forEach(user -> people.putIfAbsent(user.getId(), NotificationTypeEnum.MENTION));
+        quotes.authorsIn(content).forEach(id -> people.putIfAbsent(id, NotificationTypeEnum.QUOTE));
+        people.keySet().removeAll(done);
+        if (people.isEmpty())
+            return;
+        // 反复改同一条，也不能超过这么多人
+        int left = Mentions.MAX - (before == null ? 0 : mapper.countTold(from, type.getValue(), entityId));
+        for (Map.Entry<Long, NotificationTypeEnum> person : people.entrySet()) {
+            if (left <= 0)
+                return;
+            if (mapper.hasBlocked(person.getKey(), from))
                 continue;
-            done.add(user.getId());
-            notificationService.addNotification(build(from, user.getId(), NotificationTypeEnum.MENTION, type, entityId, null));
+            left--;
+            done.add(person.getKey());
+            notificationService.addNotification(build(from, person.getKey(), person.getValue(), type, entityId, null));
         }
     }
 

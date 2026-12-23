@@ -141,4 +141,13 @@ public interface CommunityMapper {
     @Select("<script>SELECT * FROM user WHERE username IN " +
             "<foreach collection='names' item='n' open='(' separator=',' close=')'>#{n}</foreach></script>")
     List<User> usersByNames(@Param("names") Collection<String> names);
+
+    // —— 引用帖子
+    @Select("<script>SELECT DISTINCT p.user_id FROM discuss_post p JOIN board b ON b.id = p.board_id AND b.status = 1 WHERE p.status &lt;&gt; 0 AND p.id IN " +
+            "<foreach collection='posts' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    List<Long> postAuthors(@Param("posts") Collection<Long> posts);
+
+    /** 这条内容已经因为 @ 和引用提醒过几个人。 */
+    @Select("SELECT COUNT(*) FROM notification WHERE sender_id = #{sender} AND entity_type = #{type} AND entity_id = #{entity} AND type IN (8, 10)")
+    int countTold(@Param("sender") Long sender, @Param("type") Integer type, @Param("entity") Long entity);
 }

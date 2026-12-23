@@ -6,6 +6,7 @@ import com.yugao.filter.JwtAuthenticationFilter;
 import com.yugao.service.limiter.Limits;
 import com.yugao.service.limiter.RequestLimitFilter;
 import com.yugao.service.limiter.VisitorAddress;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -38,6 +39,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)  // 关闭 CSRF
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)) // 无状态会话
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll() // 推送的连接收尾时会再走一遍，进来时已经查过身份了
                         .requestMatchers(SecurityWhiteListConstants.URLS).permitAll() // 不拦截的接口
                         .anyRequest().authenticated() // 其他请求需要身份认证
                 )

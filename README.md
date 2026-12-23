@@ -100,6 +100,7 @@ The passwords and keys in this repository are public examples. Change every one 
 | Kafka | 通知、经验和搜索数据的后台处理 · notifications, experience and search indexing |
 | Elasticsearch | 搜帖子 · post search |
 | SSE（`/api/post/stream`） | 新帖实时提醒 · live notice of new posts |
+| SSE（`/api/notification/stream`） | 有新通知或私信时告诉本人，不带内容 · tells you when something new arrives, without its content |
 
 代码在 `src/main/java/com/yugao` | Code layout:
 

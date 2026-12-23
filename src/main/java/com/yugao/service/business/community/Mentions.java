@@ -29,11 +29,15 @@ public class Mentions {
 
     private final CommunityMapper mapper;
 
+    static String withoutCode(String content) {
+        return CODE.matcher(content).replaceAll(" ");
+    }
+
     private static List<String> tokens(String content) {
         if (content == null || content.indexOf('@') < 0)
             return List.of();
         List<String> res = new ArrayList<>();
-        Matcher m = AT.matcher(CODE.matcher(content).replaceAll(" "));
+        Matcher m = AT.matcher(withoutCode(content));
         while (m.find() && res.size() < 50)
             res.add(m.group(1).toLowerCase(Locale.ROOT));
         return res;
