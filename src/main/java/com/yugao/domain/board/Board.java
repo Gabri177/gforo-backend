@@ -23,4 +23,6 @@ public class Board {
     private Date createTime;
 
     private String iconUrl;
+
+    private Long categoryId; // 属于哪个大分类，空或 0 表示没分
 }

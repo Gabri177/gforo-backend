@@ -1,5 +1,6 @@
 package com.yugao.service.builder;
 
+import com.yugao.mapper.post.PollMapper;
 import com.yugao.domain.comment.Comment;
 import com.yugao.converter.CommentConverter;
 import com.yugao.converter.DiscussPostConverter;
@@ -54,6 +55,7 @@ public class VOBuilder {
     private final UserHandler userHandler;
     private final UserService userService;
     private final NotificationReadService notificationReadService;
+    private final PollMapper pollMapper;
 
 
     public BoardInfosItemVO buildBoardInfosItemVO(Board board) {
@@ -104,11 +106,13 @@ public class VOBuilder {
 
         List<Long> postIds = posts.stream().map(DiscussPost::getId).toList();
         Map<Long, User> userMap = userService.getUsersByIds(
-                        posts.stream().map(DiscussPost::getUserId).filter(Objects::nonNull).distinct().toList())
+                        posts.stream().flatMap(post -> Stream.of(Optional.ofNullable(post.getUserId()), Optional.ofNullable(post.getLastReplyUserId())))
+                                .flatMap(Optional::stream).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         Map<Long, Long> commentCounts = commentService.countCommentsGroupByPostId(postIds);
         Map<Long, Integer> likeCounts = likeService.countLikePosts(postIds);
+        Set<Long> polls = pollMapper.having(postIds);
 
         List<CurrentPageItemVO> res = new ArrayList<>(posts.size());
         for (DiscussPost post : posts) {
@@ -117,6 +121,9 @@ public class VOBuilder {
             item.setUser(UserConverter.toSimpleVO(userMap.get(post.getUserId())));
             item.setCommentCount(commentCounts.getOrDefault(post.getId(), 0L));
             item.setLikeCount(likeCounts.getOrDefault(post.getId(), 0));
+            item.setLastReplyUser(post.getLastReplyUserId() == null || !userMap.containsKey(post.getLastReplyUserId())
+                    ? null : UserConverter.toSimpleVO(userMap.get(post.getLastReplyUserId())));
+            item.setPoll(polls.contains(post.getId()));
             res.add(item);
         }
         return res;
@@ -264,6 +271,7 @@ public class VOBuilder {
         Set<Long> userIds = reports.stream().map(Report::getReporterId).collect(Collectors.toSet());
         userIds.addAll(commentAuthors.values());
         userIds.addAll(postAuthors.values());
+        reports.stream().map(Report::getTargetUserId).filter(Objects::nonNull).forEach(userIds::add);
         Map<Long, SimpleUserVO> userMap = userService.getUsersByIds(new ArrayList<>(userIds))
                 .stream()
                 .map(UserConverter::toSimpleVO)
@@ -279,6 +287,12 @@ public class VOBuilder {
             reportInfoVO.setReason(report.getReason());
             reportInfoVO.setStatus(report.getStatus());
             reportInfoVO.setHandleNote(report.getHandleNote());
+            reportInfoVO.setCreateTime(report.getCreateTime());
+            if (report.getTargetType() == EntityTypeEnum.MESSAGE) {
+                reportInfoVO.setMessage(report.getSnapshot());
+                reportInfoVO.setAuthor(userMap.get(report.getTargetUserId()));
+                return reportInfoVO;
+            }
             Map<Long, Long> authors = report.getTargetType() == EntityTypeEnum.COMMENT ? commentAuthors : postAuthors;
             reportInfoVO.setAuthor(userMap.get(authors.get(report.getTargetId())));
             if (report.getTargetType() == EntityTypeEnum.COMMENT){

@@ -33,6 +33,10 @@ public class Report {
     private EntityTypeEnum targetType; // 举报对象类型（post/comment）
     private Long targetId; // 被举报对象的ID
     private String reason; // 举报详细说明
+
+    private Long targetUserId; // 被举报的人，只有举报私信时有
+
+    private String snapshot; // 被举报的私信原文，私信可能会被删掉
     private StatusEnum status; // 举报状态
     private Long handlerId; // 处理人ID
     private String handleNote; // 处理备注

@@ -18,6 +18,8 @@ public enum WsMessageTypeEnum {
     CHAT( "CHAT", "聊天"),
     DELETE_SESSION( "DELETE_SESSION", "删除会话"),
     CHAT_LIMIT( "CHAT_LIMIT", "聊天限制"),
+    CHAT_BLOCKED( "CHAT_BLOCKED", "其中一方拉黑了另一方"),
+    CHAT_TOO_FAST( "CHAT_TOO_FAST", "发得太快"),
     NEW_TITLE( "NEW_TITLE", "新称号"),;
 
     private final String code;

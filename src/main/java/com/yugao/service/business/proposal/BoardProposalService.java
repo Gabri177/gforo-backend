@@ -1,5 +1,6 @@
 package com.yugao.service.business.proposal;
 
+import com.yugao.service.business.community.ContentGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -55,6 +56,7 @@ public class BoardProposalService {
     /** 和前端约定的“没有图标” */
     private static final String NO_ICON = "-";
 
+    private final ContentGuard contentGuard;
     private final BoardProposalMapper proposalMapper;
     private final ProposalBackingMapper backingMapper;
     private final BoardMapper boardMapper;
@@ -111,6 +113,7 @@ public class BoardProposalService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardProposalVO propose(Long userId, ProposeBoardDTO dto) {
         String name = dto.getName().trim();
+        contentGuard.words(name, dto.getDescription());
         if (boardExists(name))
             throw new BusinessException(ResultCodeEnum.BOARD_NAME_TAKEN);
         LambdaQueryWrapper<BoardProposal> open = new LambdaQueryWrapper<BoardProposal>().eq(BoardProposal::getStatus, ProposalStatusEnum.OPEN);

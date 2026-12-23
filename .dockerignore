@@ -5,3 +5,4 @@ deploy
 *.log
 .DS_Store
 data
+backups

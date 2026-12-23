@@ -1,0 +1,55 @@
+package com.yugao.service.business.search;
+
+import com.yugao.converter.UserConverter;
+import com.yugao.domain.comment.Comment;
+import com.yugao.domain.post.DiscussPost;
+import com.yugao.domain.user.User;
+import com.yugao.mapper.system.CommunityMapper;
+import com.yugao.service.data.post.DiscussPostService;
+import com.yugao.service.data.user.UserService;
+import com.yugao.vo.comment.CommentHitsVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class CommentSearchService {
+
+    private final CommunityMapper mapper;
+    private final UserService userService;
+    private final DiscussPostService discussPostService;
+
+    public CommentHitsVO search(String keyword, int page, int size) {
+        CommentHitsVO vo = new CommentHitsVO();
+        vo.setTotalRows(0L);
+        vo.setHits(List.of());
+        String word = keyword == null ? "" : keyword.trim();
+        if (word.isEmpty() || word.length() > 100)
+            return vo;
+        // 百分号和下划线在这里是普通的字
+        String escaped = word.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        vo.setTotalRows(mapper.countComments(escaped));
+        List<Comment> comments = mapper.searchComments(escaped, (page - 1) * size, size);
+        if (comments.isEmpty())
+            return vo;
+        Map<Long, User> users = userService.getUsersByIds(comments.stream().map(Comment::getUserId).distinct().toList())
+                .stream().collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, DiscussPost> posts = discussPostService.getDiscussPostsByIds(comments.stream().map(Comment::getPostId).distinct().toList())
+                .stream().collect(Collectors.toMap(DiscussPost::getId, Function.identity()));
+        vo.setHits(comments.stream().filter(comment -> posts.containsKey(comment.getPostId())).map(comment -> {
+            CommentHitsVO.Hit hit = new CommentHitsVO.Hit();
+            hit.setId(comment.getId());
+            hit.setContent(comment.getContent());
+            hit.setCreateTime(comment.getCreateTime());
+            hit.setAuthor(UserConverter.toSimpleVO(users.get(comment.getUserId())));
+            hit.setPostId(comment.getPostId());
+            hit.setPostTitle(posts.get(comment.getPostId()).getTitle());
+            return hit;
+        }).toList());
+        return vo;
+    }
+}

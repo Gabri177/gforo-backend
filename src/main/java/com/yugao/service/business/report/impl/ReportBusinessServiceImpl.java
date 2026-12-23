@@ -1,5 +1,9 @@
 package com.yugao.service.business.report.impl;
 
+import java.time.Duration;
+import com.yugao.service.limiter.ActionLimiter;
+import com.yugao.service.data.chat.PrivateMessageService;
+import com.yugao.domain.chat.PrivateMessage;
 import java.util.List;
 import com.yugao.service.data.comment.CommentService;
 import com.yugao.service.data.post.DiscussPostService;
@@ -33,24 +37,36 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
     private final EventHandler eventHandler;
     private final DiscussPostService discussPostService;
     private final CommentService commentService;
+    private final PrivateMessageService privateMessageService;
+    private final ActionLimiter limiter;
 
     @Override
     public ResponseEntity<ResultFormat> submitReport(ReportDTO dto) {
         Long curUserId = SecurityUtils.mustGetLoginUserId();
         // 只能举报还在的帖子和回复
+        PrivateMessage message = null;
         if (dto.getTargetType() == EntityTypeEnum.POST) {
             if (discussPostService.getDiscussPostById(dto.getTargetId()) == null)
                 throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
         } else if (dto.getTargetType() == EntityTypeEnum.COMMENT) {
             if (commentService.findCommentsByIds(List.of(dto.getTargetId())).isEmpty())
                 throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
+        } else if (dto.getTargetType() == EntityTypeEnum.MESSAGE) {
+            // 只能举报别人发给自己的
+            message = privateMessageService.getById(dto.getTargetId());
+            if (message == null || !curUserId.equals(message.getReceiverId()))
+                throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
         } else {
             throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
         }
-        // 同一个人对同一条内容的举报还没处理时，不重复记
         if (reportService.isPending(curUserId, dto.getTargetType(), dto.getTargetId()))
             return ResultResponse.success(null);
+        limiter.check("report", curUserId, 10, Duration.ofMinutes(10));
         Report rep = ReportConverter.toReport(dto);
+        if (message != null) {
+            rep.setTargetUserId(message.getSenderId());
+            rep.setSnapshot(message.getContent());
+        }
         rep.setReporterId(curUserId);
         reportService.addReport(rep);
         return ResultResponse.success(null);

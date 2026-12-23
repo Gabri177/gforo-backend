@@ -1,5 +1,6 @@
 package com.yugao.service.business.chat.impl;
 
+import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
@@ -42,6 +43,7 @@ public class ChatServiceImpl implements ChatService {
     private final UserService userService;
     private final UserValidator userValidator;
     private final EventHandler eventHandler;
+    private final CommunityMapper communityMapper;
 
     @Override
     public List<ChatSessionDTO> getUserSessions() {
@@ -139,6 +141,10 @@ public class ChatServiceImpl implements ChatService {
     public void initSession(Long targetUserId) {
         Long fromUserId = SecurityUtils.mustGetLoginUserId();
         userValidator.validateUserIdExists(targetUserId);
+        if (communityMapper.hasBlocked(targetUserId, fromUserId))
+            throw new BusinessException(ResultCodeEnum.BLOCKED);
+        if (communityMapper.hasBlocked(fromUserId, targetUserId))
+            throw new BusinessException(ResultCodeEnum.BLOCKED_BY_ME);
 
         // 获取或创建会话
         PrivateChatSession session = privateChatSessionService.getSession(fromUserId, targetUserId);

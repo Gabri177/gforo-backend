@@ -1,5 +1,6 @@
 package com.yugao.event;
 
+import com.yugao.service.business.push.PushService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.KafkaTopicConstants;
@@ -40,6 +41,7 @@ public class EventConsumer {
     private final TitleBusinessService titleBusinessService;
     private final ElasticSearchService elasticSearchService;
     private final PrivateMessageService privateMessageService;
+    private final PushService pushService;
 
     // TODO: 下面除了邮件发送是正确的其他的逻辑还要再次修改
 
@@ -108,6 +110,7 @@ public class EventConsumer {
                 if (msg == null)
                     return;
                 privateMessageService.sendMessage(msg);
+                pushService.messaged(msg.getSenderId(), msg.getReceiverId());
                 break;
             default:
                 break;

@@ -1,5 +1,16 @@
 package com.yugao.service.business.post.impl;
 
+import java.util.stream.Stream;
+import com.yugao.vo.post.PostDetailVO;
+import com.yugao.vo.comment.CommentVO;
+import com.yugao.service.business.post.PollService;
+import com.yugao.service.business.community.ReplyNotifier;
+import com.yugao.service.business.community.Mentions;
+import com.yugao.service.business.community.ContentGuard;
+import com.yugao.mapper.system.CommunityMapper;
+import com.yugao.dto.post.NewPollDTO;
+import com.yugao.domain.user.User;
+import com.yugao.converter.UserConverter;
 import com.yugao.service.business.brick.BrickReward;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.converter.DiscussPostConverter;
@@ -60,6 +71,11 @@ public class PostServiceImpl implements PostService {
     private final LikeService likeService;
     private final RedisService redisService;
     private final PostStream postStream;
+    private final PollService pollService;
+    private final ContentGuard contentGuard;
+    private final ReplyNotifier replyNotifier;
+    private final Mentions mentions;
+    private final CommunityMapper communityMapper;
 
     @Override
     public ResponseEntity<ResultFormat> getPostDetail(Long postId, Long currentPage, Integer pageSize, Boolean isAsc) {
@@ -69,6 +85,7 @@ public class PostServiceImpl implements PostService {
         PostPageVO postPageVO = new PostPageVO();
         postPageVO.setOriginalPost(postHandler.getOriginalPostDetail(postId));
         postPageVO.setReplies(postHandler.getCommentPostDetailList(postId, currentPage, pageSize, isAsc));
+        fillExtras(postPageVO, postId);
         postPageVO.setCurrentPage(currentPage);
         postPageVO.setTotalRows(commentService.getCommentCountByPostId(postId));
         postPageVO.setLimit(pageSize); // 暂时没用 以防万一
@@ -82,8 +99,23 @@ public class PostServiceImpl implements PostService {
         Long userId = SecurityUtils.mustGetLoginUserId();
         if (!boardService.isExistBoard(newDiscussPostDTO.getBoardId()))
             throw new BusinessException(ResultCodeEnum.BOARD_NOT_FOUND);
+        NewPollDTO poll = newDiscussPostDTO.getPoll();
+        PollService.check(poll);
+        if (poll != null)
+            contentGuard.words(poll.getOptions().toArray(String[]::new));
+        contentGuard.post(userId, newDiscussPostDTO.getTitle(), newDiscussPostDTO.getContent());
         DiscussPost newDiscussPost = DiscussPostConverter.toDiscussPost(newDiscussPostDTO, userId);
-        discussPostService.addDiscussPost(newDiscussPost);
+        try {
+            discussPostService.addDiscussPost(newDiscussPost);
+            if (poll != null)
+                pollService.create(newDiscussPost.getId(), poll);
+        } catch (RuntimeException e) {
+            contentGuard.forgetPost(userId, newDiscussPostDTO.getTitle(), newDiscussPostDTO.getContent());
+            if (newDiscussPost.getId() != null)
+                discussPostService.deleteDiscussPost(newDiscussPost.getId());
+            throw e;
+        }
+        replyNotifier.posted(newDiscussPost);
 
         // 发送经验变动事件
         eventHandler.handleExpChange(userId, EntityTypeEnum.POST, newDiscussPost.getId(), 3);
@@ -125,8 +157,12 @@ public class PostServiceImpl implements PostService {
             throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
         if (!userId.equals(post.getUserId()))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
+        contentGuard.words(commonContentDTO.getTitle(), commonContentDTO.getContent());
         post.setTitle(commonContentDTO.getTitle());
         post.setContent(commonContentDTO.getContent());
+        // 改的时候可能刚好有人回复，这两项不要写回去
+        post.setLastReplyTime(null);
+        post.setLastReplyUserId(null);
         discussPostService.updateDiscussPost(post);
 
         // 异步更新搜索引擎中的帖子
@@ -164,6 +200,21 @@ public class PostServiceImpl implements PostService {
         currentPageVO.setLimit(pageSize);
         currentPageVO.setDiscussPosts(VOBuilder.buildCurrentPageItemVOList(posts));
         return currentPageVO;
+    }
+
+    /** 收藏、投票，还有各层正文里 @ 到的人（一次查完）。 */
+    private void fillExtras(PostPageVO page, Long postId) {
+        Long me = SecurityUtils.getLoginUserId();
+        PostDetailVO original = page.getOriginalPost();
+        original.setFavorite(me != null && communityMapper.isFavorite(me, postId));
+        original.setPoll(pollService.get(postId, me));
+        List<PostDetailVO> floors = Stream.concat(Stream.of(original), page.getReplies().stream()).toList();
+        List<CommentVO> inner = floors.stream().flatMap(floor -> floor.getReplies().stream()).toList();
+        Map<String, User> known = mentions.lookup(Stream.concat(floors.stream().map(PostDetailVO::getContent), inner.stream().map(CommentVO::getContent)).toList());
+        if (known.isEmpty())
+            return;
+        floors.forEach(floor -> floor.setMentions(Mentions.pick(floor.getContent(), known).stream().map(UserConverter::toSimpleVO).toList()));
+        inner.forEach(reply -> reply.setMentions(Mentions.pick(reply.getContent(), known).stream().map(UserConverter::toSimpleVO).toList()));
     }
 
     private List<Long> normalBoardIds() {
@@ -224,7 +275,7 @@ public class PostServiceImpl implements PostService {
 
         List<Long> boardIds = normalBoardIds();
         return ResultResponse.success(toPageVO(
-                discussPostService.getFeedPosts(boardIds, page, size),
+                discussPostService.getFeedPosts(boardIds, page, size, orderMode == 2),
                 discussPostService.countFeedPosts(boardIds), page, size));
     }
 

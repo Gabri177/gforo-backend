@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ResultFormat> handleBusinessException(BusinessException e) {
         System.out.println("BusinessException: " + e.getMessage());
          e.printStackTrace();
-        return ResultResponse.error(e.getResultCode());
+        return ResultResponse.error(e.getResultCode(), e.getData());
     }
     // 系统异常处理
     @ExceptionHandler(SystemException.class)

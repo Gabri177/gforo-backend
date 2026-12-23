@@ -1,5 +1,6 @@
 package com.yugao.service.business.user.impl;
 
+import com.yugao.service.business.community.ContentGuard;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.converter.CommentConverter;
@@ -57,6 +58,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserBusinessServiceImpl implements UserBusinessService {
 
+    private final ContentGuard contentGuard;
     private final UserService userService;
     private final UserValidator userValidator;
     private final EmailRateLimiter emailRateLimiter;
@@ -116,6 +118,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
         User userDomain = userValidator.validateUserIdExists(userId);
+        contentGuard.words(userInfoUpdateDTO.getNickname(), userInfoUpdateDTO.getBio());
         if(!userService.updateUserProfile(userDomain.getId(), userInfoUpdateDTO))
             throw new BusinessException(ResultCodeEnum.USER_PROFILE_UPDATE_ERROR);
         // 更新缓存
@@ -135,7 +138,6 @@ public class UserBusinessServiceImpl implements UserBusinessService {
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.CHANGE_EMAIL,
                 userVerifyEmailDTO.getEmail());
-        System.out.println("code = " + code);
         String html = emailBuilder.buildSixCodeVerifyHtml(code);
         // 将事件发送到Kafka 异步消费
         eventHandler.sendHtmlEmail(
@@ -151,7 +153,6 @@ public class UserBusinessServiceImpl implements UserBusinessService {
     @Override
     public ResponseEntity<ResultFormat> verifyEmail(ActiveAccountDTO activeAccountDTO) {
 
-        System.out.println("activeAccountDTO = " + activeAccountDTO);
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
         captchaValidator.validateSixDigitCaptcha(
                 RedisKeyConstants.CHANGE_EMAIL,
@@ -171,6 +172,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
         userValidator.validateUsernameChangeInterval(userId);
+        contentGuard.words(userChangeUsernameDTO.getUsername());
         if (!userService.updateUsername(userId, userChangeUsernameDTO.getUsername()))
             throw new BusinessException(ResultCodeEnum.USER_USERNAME_UPDATE_ERROR);
         // 更新缓存

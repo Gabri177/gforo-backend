@@ -29,7 +29,8 @@ public class DiscussPostServiceImpl implements DiscussPostService {
         wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
         wrapper.eq(userId != 0, DiscussPost::getUserId, userId);
         wrapper.eq(boardId != 0, DiscussPost::getBoardId, boardId);
-        wrapper.orderByDesc(orderMode == 0, DiscussPost::getCreateTime); // DiscussPost::getType,
+        wrapper.orderByDesc(orderMode == 0, DiscussPost::getCreateTime, DiscussPost::getId); // DiscussPost::getType,
+        wrapper.orderByDesc(orderMode == 2, DiscussPost::getLastReplyTime, DiscussPost::getId);
         wrapper.orderByDesc(orderMode == 1, DiscussPost::getType, DiscussPost::getScore, DiscussPost::getCreateTime);
         Page<DiscussPost> page = new Page<>(current, limit);
         return discussPostMapper.selectPage(page, wrapper).getRecords();
@@ -65,11 +66,11 @@ public class DiscussPostServiceImpl implements DiscussPostService {
     }
 
     @Override
-    public List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit) {
+    public List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit, boolean byReply) {
         if (boardIds == null || boardIds.isEmpty())
             return Collections.emptyList();
         LambdaQueryWrapper<DiscussPost> wrapper = visibleInBoards(boardIds);
-        wrapper.orderByDesc(DiscussPost::getCreateTime, DiscussPost::getId);
+        wrapper.orderByDesc(byReply ? DiscussPost::getLastReplyTime : DiscussPost::getCreateTime, DiscussPost::getId);
         return discussPostMapper.selectPage(new Page<>(current, limit, false), wrapper).getRecords();
     }
 

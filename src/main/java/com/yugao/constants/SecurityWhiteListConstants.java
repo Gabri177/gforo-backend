@@ -20,6 +20,9 @@ public final class SecurityWhiteListConstants {
             "/api/statistics",
             "/api/board-proposal/list", // 未登录也能看大家想建什么板块
             "/api/brick/tips/*", // 帖子里各层收到的砖
+            "/api/comment/search", // 搜楼里的回复
+            "/api/board/category", // 板块的大分类
+            "/api/community/page/*", // 社区规则和隐私说明
             "/api/file/raw/*", // 帖子里的图片和文件，知道网址就能看
     };
 }

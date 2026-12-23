@@ -1,5 +1,7 @@
 package com.yugao.service.data.notification.impl;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.yugao.service.business.push.PushService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -21,6 +23,7 @@ import java.util.List;
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationMapper notificationMapper;
+    private final ObjectProvider<PushService> push; // 互相依赖，用到时再取
 
     @Override
     public Long getNotificationCount(Long targetId) {
@@ -102,8 +105,10 @@ public class NotificationServiceImpl implements NotificationService {
         queryWrapper.ne(Notification::getStatus, StatusEnum.DELETED);
 
         Long count = notificationMapper.selectCount(queryWrapper);
-        if (count == 0)
+        if (count == 0) {
             notificationMapper.insert(not);
+            push.getObject().notified(not);
+        }
     }
 
     @Override

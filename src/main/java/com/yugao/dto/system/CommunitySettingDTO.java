@@ -1,0 +1,29 @@
+package com.yugao.dto.system;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+@Data
+public class CommunitySettingDTO {
+
+    @NotNull @Min(1) @Max(1000)
+    private Integer posts; // 每 10 分钟最多发几个帖子
+
+    @NotNull @Min(1) @Max(1000)
+    private Integer replies; // 每分钟最多回复几条
+
+    @NotNull @Min(1) @Max(1000)
+    private Integer messages; // 每分钟最多发几条私信
+
+    @NotNull @Size(max = 10000)
+    private String words; // 过滤词，一行一个
+
+    @NotNull @Size(max = 10000)
+    private String rules; // 社区规则，空的话显示网站自带的
+
+    @NotNull @Size(max = 10000)
+    private String privacy; // 隐私说明，空的话显示网站自带的
+}

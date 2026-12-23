@@ -1,5 +1,10 @@
 package com.yugao.service.business.auth.impl;
 
+import com.yugao.service.business.push.PushService;
+import com.yugao.service.business.session.SessionService;
+import com.yugao.service.limiter.ActionLimiter;
+import com.yugao.service.limiter.EmailRateLimiter;
+import java.time.Duration;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.user.User;
@@ -37,13 +42,16 @@ public class AuthServiceImpl implements AuthService {
     private final EmailBuilder emailBuilder;
     private final CaptchaService captchaService;
     private final EventHandler eventHandler;
+    private final EmailRateLimiter emailRateLimiter;
+    private final ActionLimiter actionLimiter;
+    private final SessionService sessionService;
+    private final PushService pushService;
 
 
     @Override
     public ResponseEntity<ResultFormat> login(UserRegisterDTO userRegisterDTO) {
 
         // symbol 这里让前端运行的时候生成固定的uuid 然后存到localstorage中 用来做设备标识符
-//        System.out.println("login =================== " + userRegisterDTO);
         captchaValidator.validateAndClearGraphCaptchaVerifiedFlag(RedisKeyConstants.LOGIN, userRegisterDTO.getSymbol());
         User loginUser = userValidator.validateLoginCredentials(userRegisterDTO);
         // userValidator.validateIfIsBlocked(loginUser); // 目前status标志位已经不能用来验证是否验证过邮箱 这里的值要重新考虑
@@ -70,9 +78,11 @@ public class AuthServiceImpl implements AuthService {
         User user = userService.getUserByEmail(userForgetPasswordDTO.getEmail());
         if (user == null)
             throw new BusinessException(ResultCodeEnum.USER_NOT_FOUND);
+        emailRateLimiter.check(user.getEmail());
+        actionLimiter.check("forget-mail", user.getId(), 5, Duration.ofHours(1));
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.FORGET_PASSWORD,
-                userForgetPasswordDTO.getEmail());
+                owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));
         String html = emailBuilder.buildSixCodeVerifyHtml(code);
 
         // 将邮件发送的事件放入Kafka队列
@@ -84,15 +94,13 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public ResponseEntity<ResultFormat> verifyForgetPasswordCode(UserForgetPasswordDTO userForgetPasswordDTO, String code) {
 
-//        System.out.println("verifyForgetPasswordCode =================== " + userForgetPasswordDTO);
-//        System.out.println("verified reset password code =================== " + code);
         captchaValidator.validateSixDigitCaptcha(
                 RedisKeyConstants.FORGET_PASSWORD,
-                userForgetPasswordDTO.getEmail(),
+                owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()),
                 code);
         captchaValidator.markSixDigitCaptchaAsVerified(
                 RedisKeyConstants.FORGET_PASSWORD,
-                userForgetPasswordDTO.getEmail());
+                owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));
         return ResultResponse.success(null);
     }
 
@@ -100,8 +108,8 @@ public class AuthServiceImpl implements AuthService {
     public ResponseEntity<ResultFormat> resetPassword(UserForgetPasswordResetDTO userForgetPasswordResetDTO) {
 
         captchaValidator.validateAndClearSixDigitCaptchaVerifiedFlag(
-                RedisKeyConstants.FORGET_PASSWORD ,
-                userForgetPasswordResetDTO.getEmail());
+                RedisKeyConstants.FORGET_PASSWORD,
+                owner(userForgetPasswordResetDTO.getEmail(), userForgetPasswordResetDTO.getSymbol()));
         User existUser = userValidator.validateEmailExists(userForgetPasswordResetDTO.getEmail());
         String newPassword = PasswordUtil.encode(userForgetPasswordResetDTO.getPassword());
         boolean res = userService.updatePassword(existUser.getId(), newPassword);
@@ -109,6 +117,15 @@ public class AuthServiceImpl implements AuthService {
             return ResultResponse.error(ResultCodeEnum.SQL_UPDATING_ERROR);
         }
 
+        // 改密码多半是怕别人在用，所有设备都退出
+        sessionService.removeAllSessions(existUser.getId());
+        pushService.forget(existUser.getId());
+
         return ResultResponse.success(null);
+    }
+
+    /** 验证码只对要它的那台设备有效，别人在别处猜不到，也抢不走“已通过”的那几分钟。 */
+    private static String owner(String email, String device) {
+        return email.trim().toLowerCase() + "|" + device;
     }
 }

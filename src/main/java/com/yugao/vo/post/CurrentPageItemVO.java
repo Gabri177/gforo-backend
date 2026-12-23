@@ -14,4 +14,8 @@ public class CurrentPageItemVO {
     private Integer likeCount;
 
     private Long commentCount;
+
+    private SimpleUserVO lastReplyUser; // 最近是谁回复的，没人回复时为空
+
+    private boolean poll; // 帖子里有投票
 }

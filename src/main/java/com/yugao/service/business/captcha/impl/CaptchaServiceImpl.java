@@ -1,5 +1,7 @@
 package com.yugao.service.business.captcha.impl;
 
+import com.yugao.service.limiter.ActionLimiter;
+import java.time.Duration;
 import com.wf.captcha.SpecCaptcha;
 import com.wf.captcha.base.Captcha;
 import com.yugao.constants.RedisKeyConstants;
@@ -32,12 +34,20 @@ public class CaptchaServiceImpl implements CaptchaService {
     private Long captchaVerifiedExpireTimeMinutes;
 
     private final RedisService redisService;
+    private final ActionLimiter actionLimiter;
 
     // 判断是否通过验证码
     public boolean verifyGraphCaptcha(String captchaId, String captchaCode) {
         String captchaText = redisService.get(RedisKeyConstants.buildGraphCaptchaKey(captchaId));
 
-        return captchaCode != null && captchaCode.toLowerCase().equals(captchaText);
+        if (captchaCode == null || captchaText == null)
+            return false;
+        // 同一张图试错 5 次就换一张
+        if (actionLimiter.hit("captcha", captchaId, 5, Duration.ofMinutes(captchaExpireTimeMinutes)) > 0) {
+            redisService.delete(RedisKeyConstants.buildGraphCaptchaKey(captchaId));
+            return false;
+        }
+        return captchaCode.toLowerCase().equals(captchaText);
     }
 
     @Override
@@ -76,11 +86,6 @@ public class CaptchaServiceImpl implements CaptchaService {
         // 存储验证码验证状态，设置配置中的分钟数量为有效期
         redisService.setTemporarilyByMinutes(RedisKeyConstants.buildGraphCaptchaVerifiedKey(dto.getScene(), dto.getSymbol()),
                 "true", captchaVerifiedExpireTimeMinutes);
-        System.out.println("验证码验证成功");
-        System.out.println("scene = " + dto.getScene() + ", symbol = " + dto.getSymbol());
-        System.out.println(RedisKeyConstants.buildGraphCaptchaVerifiedKey(dto.getScene(), dto.getSymbol()));
-
-//        System.out.println("Captcha correct :" +  RedisKeyConstants.buildGraphCaptchaVerifiedKey(dto.getScene(), dto.getSymbol()));
         return ResultResponse.success(null);
     }
 
@@ -97,6 +102,8 @@ public class CaptchaServiceImpl implements CaptchaService {
     public String generateSixDigitCaptcha(String scene, String symbol){
         // 生成六位数验证码
         String sixDigVerifyCode = VerificationUtil.generateSixNumVerifCode();
+        // 新的验证码重新计次数
+        actionLimiter.reset("code", RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol));
         // 存储到redis中
         redisService.setTemporarilyByMinutes(
                 RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol),

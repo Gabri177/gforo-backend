@@ -19,6 +19,9 @@ public class ResultResponse {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ResultFormat.error(resultCodeEnum));
     }
+
+    public static ResponseEntity<ResultFormat> error(ResultCodeEnum resultCodeEnum, Object data) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ResultFormat(resultCodeEnum, data));
+    }
 }
-
-

@@ -1,5 +1,6 @@
 package com.yugao.service.data.comment.impl;
 
+import com.yugao.mapper.system.CommunityMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -23,6 +24,9 @@ public class CommentServiceImpl implements CommentService {
 
     @Autowired
     private CommentMapper commentMapper;
+
+    @Autowired
+    private CommunityMapper communityMapper;
 
     @Override
     public Long getCommentCountByUserId(Long userId) {
@@ -205,7 +209,10 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public Boolean addComment(Comment comment) {
-        return commentMapper.insert(comment) > 0;
+        if (commentMapper.insert(comment) == 0)
+            return false;
+        communityMapper.refreshLastReply(comment.getPostId());
+        return true;
     }
 
     @Override
@@ -213,7 +220,10 @@ public class CommentServiceImpl implements CommentService {
         LambdaUpdateWrapper<Comment> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(Comment::getId, commentId);
         updateWrapper.set(Comment::getStatus, StatusEnum.DELETED);
-        return commentMapper.update(null, updateWrapper) > 0;
+        if (commentMapper.update(null, updateWrapper) == 0)
+            return false;
+        communityMapper.refreshLastReplyOf(commentId);
+        return true;
     }
 
     @Override

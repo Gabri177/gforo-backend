@@ -16,7 +16,9 @@ public enum NotificationTypeEnum implements IEnum<Integer> {
     MESSAGE(4, "私信"),
     SYSTEM(5, "系统通知"),
     ADMIN(6, "管理员通知"),
-    BRICK(7, "收到或退回砖");
+    BRICK(7, "收到或退回砖"),
+    MENTION(8, "有人 @ 你"),
+    FAVORITE(9, "收藏的帖子有新回复");
 
 
     private final Integer value;

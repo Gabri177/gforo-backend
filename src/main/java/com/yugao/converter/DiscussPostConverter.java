@@ -18,6 +18,7 @@ public class DiscussPostConverter {
         discussPost.setStatus(StatusEnum.NORMAL);
         discussPost.setType(0);
         discussPost.setCreateTime(new Date());
+        discussPost.setLastReplyTime(discussPost.getCreateTime());
         discussPost.setScore(0.0);
         discussPost.setBoardId(dto.getBoardId());
         return discussPost;
@@ -33,6 +34,7 @@ public class DiscussPostConverter {
         simpleDiscussPostVO.setCreateTime(dto.getCreateTime());
         simpleDiscussPostVO.setScore(dto.getScore());
         simpleDiscussPostVO.setBoardId(dto.getBoardId());
+        simpleDiscussPostVO.setLastReplyTime(dto.getLastReplyTime());
         return simpleDiscussPostVO;
     }
 }

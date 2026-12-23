@@ -1,5 +1,6 @@
 package com.yugao.service.handler;
 
+import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.KafkaTopicConstants;
 import com.yugao.domain.chat.PrivateMessage;
@@ -30,13 +31,14 @@ public class EventHandler {
     private final EventProducer eventProducer;
     private final UserHandler userHandler;
     private final TitleService titleService;
+    private final CommunityMapper communityMapper;
 
     public void notifyComment(Long toUserId, Comment comment){
 
-        System.out.println("发送评论通知" + comment);
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
         // 如果评论者和被评论者是同一个人，则不发送通知
-        if (currentUserId.equals(toUserId))
+        // 被对方拉黑了，就不打扰
+        if (currentUserId.equals(toUserId) || communityMapper.hasBlocked(toUserId, currentUserId))
             return;
         // 创建通知对象
         Notification not = new Notification();
@@ -60,7 +62,8 @@ public class EventHandler {
 
     public void notifyLike(Long toUserId, Long entityId, Boolean isPost){
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
-        if (currentUserId.equals(toUserId))
+        // 被对方拉黑了，就不打扰
+        if (currentUserId.equals(toUserId) || communityMapper.hasBlocked(toUserId, currentUserId))
             return;
         Notification not = new Notification();
         not.setSenderId(currentUserId);

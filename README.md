@@ -287,3 +287,24 @@ You can try out the deployed version of Gforo here:
 <img width="1430" alt="iShot_2025-05-25_04 17 00" src="https://github.com/user-attachments/assets/7f795e14-b0a4-45ff-900a-c19393a65c1e" />
 <img width="1393" alt="iShot_2025-05-25_04 16 25" src="https://github.com/user-attachments/assets/e75d8e66-5597-4595-90f9-4887fa4aa2ee" />
 
+---
+## 💾 Backups | 备份与恢复
+
+`docker compose up -d` also starts a `backup` service. Every day at 04:00 it saves the database, uploaded files and the secret key into `./backups/`, and keeps 14 days.
+`docker compose up -d` 会同时启动 `backup` 服务：每天凌晨 4 点把数据库、用户上传的文件和密钥存进 `./backups/`，留 14 天。没变过的文件不会重复占空间。
+
+> ⚠️ `backups/` 里有用户的邮箱和密码摘要，不要上传到公开的地方。它和网站在同一台机器上，机器坏了会一起丢，所以还要定期把这个文件夹复制到另一台机器或网盘。
+> `backups/` holds user emails and password hashes: keep it private, and copy it to another machine regularly.
+
+马上备份一次 | Back up now:
+```bash
+docker compose run --rm --entrypoint "sh /scripts/backup.sh" backup
+```
+
+恢复 | Restore（现在的数据会先自动另存一份 | the current data is saved first）:
+```bash
+docker compose run --rm restore                    # 看看有哪些备份 | list backups
+docker compose stop gforo-backend
+docker compose run --rm restore 20261224_040000    # 换成要恢复的那一份 | pick one
+docker compose start gforo-backend
+```

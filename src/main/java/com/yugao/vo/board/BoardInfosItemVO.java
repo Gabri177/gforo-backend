@@ -20,4 +20,6 @@ public class BoardInfosItemVO {
     private Long commentCount;
 
     private CurrentPageItemVO latestPost; // 最新帖子
+
+    private Long categoryId; // 属于哪个大分类，0 表示没分
 }

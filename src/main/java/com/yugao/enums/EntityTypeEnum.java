@@ -13,7 +13,8 @@ public enum EntityTypeEnum implements IEnum<Integer> {
     NULL(0, "无"),
     POST(1, "帖子"),
     COMMENT(2, "评论"),
-    TITLE(3, "称号"),;
+    TITLE(3, "称号"),
+    MESSAGE(4, "私信");
 
     private final Integer value;
     private final String description;

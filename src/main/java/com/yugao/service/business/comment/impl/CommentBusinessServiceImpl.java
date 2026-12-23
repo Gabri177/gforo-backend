@@ -1,5 +1,10 @@
 package com.yugao.service.business.comment.impl;
 
+import java.util.Comparator;
+import com.yugao.enums.CommentEntityTypeEnum;
+import com.yugao.service.business.community.ReplyNotifier;
+import com.yugao.service.business.community.ContentGuard;
+import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.business.brick.BrickReward;
 import com.yugao.converter.CommentConverter;
 import com.yugao.domain.comment.Comment;
@@ -34,40 +39,51 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
     private final CommentValidator commentValidator;
     private final EventHandler eventHandler;
     private final BrickReward brickReward;
+    private final DiscussPostService discussPostService;
+    private final ContentGuard contentGuard;
+    private final ReplyNotifier replyNotifier;
 
     @Override
     public ResponseEntity<ResultFormat> addCommentToPost(CommentToPostDTO commentToPostDTO) {
 
-        Long currentUserId = SecurityUtils.mustGetLoginUserId();
-        Comment newComment = CommentConverter.toPostDTOtoComment(commentToPostDTO, currentUserId);
+        Comment newComment = CommentConverter.toPostDTOtoComment(commentToPostDTO, SecurityUtils.mustGetLoginUserId());
         commentValidator.check(newComment);
-//        System.out.println("addCommentToPost: " + newComment);
-        commentService.addComment(newComment);
-        brickReward.replied(newComment);
-
-        // 发送经验变动事件
-        eventHandler.handleExpChange(currentUserId, EntityTypeEnum.COMMENT, newComment.getId(), 1);
-        // 发送评论通知事件
-        eventHandler.notifyComment(commentToPostDTO.getToPostUserId(), newComment);
-
-        return ResultResponse.success(null);
+        return add(newComment, discussPostService.getDiscussPostById(newComment.getEntityId()).getUserId());
     }
 
     @Override
     public ResponseEntity<ResultFormat> addCommentToComment(CommentToCommentDTO commentToCommentDTO) {
 
-        Long currentUserId = SecurityUtils.mustGetLoginUserId();
-        Comment newComment = CommentConverter.toCommentDTOtoComment(commentToCommentDTO, currentUserId);
+        Comment newComment = CommentConverter.toCommentDTOtoComment(commentToCommentDTO, SecurityUtils.mustGetLoginUserId());
         commentValidator.check(newComment);
-//        System.out.println("addCommentToComment: " + newComment);
-        commentService.addComment(newComment);
-        brickReward.replied(newComment);
+        // 属于哪个帖子、该通知谁，都按数据库里的来，不听请求里写的
+        Long to = newComment.getTargetId();
+        if (newComment.getEntityType() == CommentEntityTypeEnum.POST_COMMENT_FLOOR) {
+            Comment floor = commentService.findCommentById(newComment.getEntityId());
+            newComment.setPostId(floor.getPostId());
+            to = to == null || to == 0 ? floor.getUserId() : to;
+        } else {
+            newComment.setPostId(newComment.getEntityId());
+            to = to == null || to == 0 ? discussPostService.getDiscussPostById(newComment.getEntityId()).getUserId() : to;
+        }
+        return add(newComment, to);
+    }
 
+    private ResponseEntity<ResultFormat> add(Comment comment, Long to) {
+        String where = comment.getEntityType() + ":" + comment.getEntityId() + ":" + comment.getTargetId();
+        contentGuard.reply(comment.getUserId(), where, comment.getContent());
+        try {
+            commentService.addComment(comment);
+        } catch (RuntimeException e) {
+            contentGuard.forgetReply(comment.getUserId(), where, comment.getContent());
+            throw e;
+        }
+        brickReward.replied(comment);
         // 发送经验变动事件
-        eventHandler.handleExpChange(currentUserId, EntityTypeEnum.COMMENT, newComment.getId(), 1);
-        // 发送评论通知事件
-        eventHandler.notifyComment(commentToCommentDTO.getToCommentUserId(), newComment);
-
+        eventHandler.handleExpChange(comment.getUserId(), EntityTypeEnum.COMMENT, comment.getId(), 1);
+        // 通知被回复的人，再通知被 @ 的人和收藏了帖子的人
+        eventHandler.notifyComment(to, comment);
+        replyNotifier.replied(comment, to);
         return ResultResponse.success(null);
     }
 
@@ -97,6 +113,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
             throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
         if (!comment.getUserId().equals(currentUserId))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
+        contentGuard.words(commonContentDTO.getContent());
         comment.setContent(commonContentDTO.getContent());
         commentService.updateComment(comment);
         return ResultResponse.success(null);
@@ -140,13 +157,12 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
 
         }
         commentLocationVO.setEntityId(curComment.getId());
+        // 和列表一样按时间、再按编号排，数一数这一层前面有几层
+        Comparator<Comment> order = Comparator.comparing(Comment::getCreateTime).thenComparing(Comment::getId);
+        Comment floor = curComment;
         long counts = cts.stream()
-                        .filter(cmt -> {
-                            return cmt.getEntityType() == CommentEntityTypeEnum.POST &&
-                                    cmt.getId() < commentId;
-                        })
-                        .count() + 1;
-        System.out.println("counts =============== " + counts);
+                .filter(cmt -> cmt.getEntityType() == CommentEntityTypeEnum.POST && order.compare(cmt, floor) < 0)
+                .count() + 1;
         commentLocationVO.setPage((long) Math.ceil(counts / 10.0));
         return ResultResponse.success(commentLocationVO);
     }

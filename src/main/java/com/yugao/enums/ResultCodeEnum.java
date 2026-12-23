@@ -99,6 +99,16 @@ public enum ResultCodeEnum {
     REPORT_ALREADY_HANDLED(70033, "Report already handled"),
     TITLE_NAME_TAKEN(70034, "A title with this name already exists"),
     TITLE_LEVEL_TAKEN(70035, "Another level needs the same experience"),
+    TOO_MANY_ACTIONS(70036, "Too many actions, please wait"),
+    WORD_NOT_ALLOWED(70037, "The content has a word that is not allowed"),
+    SAME_CONTENT(70038, "You have just posted the same content"),
+    BLOCKED(70039, "You cannot contact this user"),
+    BLOCKED_BY_ME(70040, "You have blocked this user"),
+    POLL_CLOSED(70041, "This poll is closed"),
+    POLL_NOT_FOUND(70042, "Poll not found"),
+    CATEGORY_NAME_TAKEN(70043, "A category with this name already exists"),
+    CATEGORY_NOT_FOUND(70044, "Category not found"),
+    PUSH_NOT_SUPPORTED(70045, "This browser's push service is not supported"),
 
 
     // 系统异常

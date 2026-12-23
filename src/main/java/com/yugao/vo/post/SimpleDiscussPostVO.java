@@ -22,4 +22,5 @@ public class SimpleDiscussPostVO {
     private Double score;
 
     private Long boardId; // 板块Id
+    private Date lastReplyTime; // 最近一次回复，没人回复时等于发帖时间
 }

@@ -22,4 +22,6 @@ public class UpdateBoardDTO {
 
     @NotBlank(message = "Icon URL cannot be blank")
     private String iconUrl;
+
+    private Long categoryId; // 属于哪个大分类，0 表示没分
 }

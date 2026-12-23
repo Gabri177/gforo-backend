@@ -16,7 +16,7 @@ public interface DiscussPostService {
     // 只取 id 和发布时间，用于计算榜单
     List<DiscussPost> listVisiblePostIds(List<Long> boardIds);
 
-    List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit);
+    List<DiscussPost> getFeedPosts(List<Long> boardIds, int current, int limit, boolean byReply);
 
     Long countFeedPosts(List<Long> boardIds);
 

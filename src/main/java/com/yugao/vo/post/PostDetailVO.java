@@ -21,5 +21,11 @@ public class PostDetailVO {
     private SimpleTitleVO authorTitle; // 作者的头衔
     private List<CommentVO> replies; // 回复列表
     private Long boardId; // 所属板块，仅原帖有值
+
+    private Boolean favorite; // 我收藏了，仅原帖有值
+
+    private PollVO poll; // 投票，仅原帖有值
+
+    private List<SimpleUserVO> mentions; // 正文里 @ 到的人
     private Integer type; // 帖子类型，0-普通，1-置顶 2-精华
 }

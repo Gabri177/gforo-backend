@@ -1,5 +1,7 @@
 package com.yugao.netty.dispatcher;
 
+import com.yugao.service.business.community.ContentGuard;
+import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
@@ -24,6 +26,8 @@ public class ChatMessageDispatcher {
 
     private final WsUtil wsUtil;
     private final EventHandler eventHandler;
+    private final CommunityMapper communityMapper;
+    private final ContentGuard contentGuard;
     private final RedisService redisService;
     private final PrivateChatSessionService privateChatSessionService;
 
@@ -47,6 +51,16 @@ public class ChatMessageDispatcher {
         PrivateChatSession session = privateChatSessionService.getSession(senderId, receiverId);
         if (session == null) {
             log.warn("❌ 用户 {} 和用户 {} 之间没有会话", senderId, receiverId);
+            return;
+        }
+
+        // 任何一方拉黑了对方，都发不出去
+        if (communityMapper.hasBlocked(receiverId, senderId) || communityMapper.hasBlocked(senderId, receiverId)) {
+            wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_BLOCKED, null);
+            return;
+        }
+        if (contentGuard.message(senderId) > 0) {
+            wsUtil.sendMsg(fromUserId, WsMessageTypeEnum.CHAT_TOO_FAST, null);
             return;
         }
 
