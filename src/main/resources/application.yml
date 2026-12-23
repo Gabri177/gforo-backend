@@ -108,6 +108,8 @@ logging:
 gforo:
   # 首次启动时自动生成，用来加密数据库里的敏感设置。丢失后需要重新填写邮箱密码。
   secret-key-file: ./data/gforo-secret.key
+  # 限次数要认得出访客的网络地址。前面有 CDN，或者网站和后端不在同一个内网时，把它们的地址写在这里，用逗号隔开，如 203.0.113.5,198.51.100.0/24
+  trusted-proxies:
   # 签到和每天的上限按这个时区换日
   time-zone: Asia/Shanghai
   files:

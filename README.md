@@ -81,6 +81,7 @@ The passwords and keys in this repository are public examples. Change every one 
 | 换 Redis 密码 Redis password | `docker-compose.yml` 里有三处：`--requirepass`、healthcheck、`SPRING_DATA_REDIS_PASSWORD` · three places |
 | 填网站网址 Site address | 给 `gforo-backend` 加 `FRONTEND_URL`，如 `https://example.com`。激活邮件里的链接用它，不填会指向 `http://localhost:5173` · used in activation emails |
 | 开 HTTPS | 放在网站前面。网页推送只有 HTTPS 能用；浏览器不直接连后端 · in front of the site; web push needs it |
+| 让限次数认得出访客 Visitor addresses | 网站前面的代理要写 `X-Forwarded-For`，不然所有没登录的人会算成同一个。前面还有 CDN，或者网站和后端不在同一个内网时，把它们的地址写进 `GFORO_TRUSTED_PROXIES` · the proxy in front of the site must set `X-Forwarded-For`; list CDN or public proxy addresses in `GFORO_TRUSTED_PROXIES` |
 | 写联系方式 Contact | 后台“社区”页的隐私说明 · in the privacy text, admin → Community |
 | 异地备份 Off-site backup | 见下面的[备份与恢复](#backup) · see [Backups](#backup) |
 
@@ -119,12 +120,15 @@ Four tables, checked with `@PreAuthorize`; moderators can be limited to one boar
 **登录 Sign-in**：访问令牌 1 小时，刷新令牌 30 天，记录在 Redis 里。一个账号最多同时在 3 个地方登录。
 Access tokens last 1 hour and refresh tokens 30 days, tracked in Redis. An account can be signed in on 3 devices at once.
 
+**限次数 Rate limits**：全部规则在 `service/limiter/RequestLimits.java` 一张表里，新接口加一行就行。登录后按账号算，没登录按网络地址算，太快了返回 429 和要等的秒数。发帖、回复和私信的次数在后台“社区”页改。
+All rules live in one table, `service/limiter/RequestLimits.java`. Members are counted by account and guests by address; going too fast returns 429 with the seconds to wait. Limits on posts, replies and messages are set in admin → Community.
+
 ## 🔬 测试 | Tests
 
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='BrickServiceTest,ContentGuardTest,FileServiceTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest'
+./mvnw test -Dtest='BrickServiceTest,ContentGuardTest,FileServiceTest,MailSettingServiceTest,MentionsTest,RequestLimitsTest,TitleBusinessServiceTest,VisitorAddressTest'
 ```
 
 Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。
