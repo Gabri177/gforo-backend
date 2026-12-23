@@ -5,6 +5,8 @@ import com.yugao.vo.post.PostDetailVO;
 import com.yugao.vo.comment.CommentVO;
 import com.yugao.service.business.post.PollService;
 import com.yugao.service.business.community.ReplyNotifier;
+import com.yugao.service.business.community.TopicService;
+import com.yugao.service.business.community.Topics;
 import com.yugao.service.business.community.Mentions;
 import com.yugao.service.business.community.ContentGuard;
 import com.yugao.service.limiter.Limits;
@@ -81,6 +83,7 @@ public class PostServiceImpl implements PostService {
     private final Mentions mentions;
     private final CommunityMapper communityMapper;
     private final PostCards postCards;
+    private final TopicService topicService;
 
     /** 一次最多取这么多个，一页里引用不到这么多 */
     private static final int MAX_CARDS = 50;
@@ -133,6 +136,7 @@ public class PostServiceImpl implements PostService {
                 discussPostService.deleteDiscussPost(newDiscussPost.getId());
             throw e;
         }
+        topicService.saved(newDiscussPost);
         replyNotifier.posted(newDiscussPost);
 
         // 发送经验变动事件
@@ -186,6 +190,7 @@ public class PostServiceImpl implements PostService {
 
         // 异步更新搜索引擎中的帖子
         eventHandler.handleSavePost(post);
+        topicService.saved(post);
         replyNotifier.edited(before, post.getContent(), userId, EntityTypeEnum.POST, post.getId());
         return ResultResponse.success(null);
     }
@@ -323,6 +328,14 @@ public class PostServiceImpl implements PostService {
 
     @Override
     public ResponseEntity<ResultFormat> searchPost(String keyword, Integer currentPage, Integer pageSize) {
+
+        // 只搜一个 #话题 时，找用了这个话题的，不看别处有没有这几个字
+        String topic = Topics.only(keyword);
+        if (topic != null) {
+            int page = Math.max(currentPage, 1);
+            int size = Math.min(Math.max(pageSize, 1), 50);
+            return ResultResponse.success(toPageVO(topicService.posts(topic, page, size), topicService.count(topic).getPosts(), page, size));
+        }
 
         // 总帖子数量，用于分页
         Long totalRows = elasticSearchService.countPostByKeyword(keyword);

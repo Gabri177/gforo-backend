@@ -3,6 +3,7 @@ package com.yugao.service.business.comment.impl;
 import java.util.Comparator;
 import com.yugao.enums.CommentEntityTypeEnum;
 import com.yugao.service.business.community.ReplyNotifier;
+import com.yugao.service.business.community.TopicService;
 import com.yugao.service.business.community.ContentGuard;
 import com.yugao.service.limiter.Limits;
 import com.yugao.service.data.post.DiscussPostService;
@@ -44,6 +45,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
     private final ContentGuard contentGuard;
     private final Limits limits;
     private final ReplyNotifier replyNotifier;
+    private final TopicService topicService;
 
     @Override
     public ResponseEntity<ResultFormat> addCommentToPost(CommentToPostDTO commentToPostDTO) {
@@ -81,6 +83,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
             limits.forgetReply(comment.getUserId(), where, comment.getContent());
             throw e;
         }
+        topicService.saved(comment);
         brickReward.replied(comment);
         // 发送经验变动事件
         eventHandler.handleExpChange(comment.getUserId(), EntityTypeEnum.COMMENT, comment.getId(), 1);
@@ -120,6 +123,7 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
         String before = comment.getContent();
         comment.setContent(commonContentDTO.getContent());
         commentService.updateComment(comment);
+        topicService.saved(comment);
         replyNotifier.edited(before, comment.getContent(), currentUserId, EntityTypeEnum.COMMENT, comment.getId());
         return ResultResponse.success(null);
     }

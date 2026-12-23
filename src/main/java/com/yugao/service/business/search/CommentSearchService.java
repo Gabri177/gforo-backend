@@ -5,6 +5,8 @@ import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.domain.user.User;
 import com.yugao.mapper.system.CommunityMapper;
+import com.yugao.service.business.community.TopicService;
+import com.yugao.service.business.community.Topics;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.data.user.UserService;
 import com.yugao.vo.comment.CommentHitsVO;
@@ -22,6 +24,7 @@ public class CommentSearchService {
     private final CommunityMapper mapper;
     private final UserService userService;
     private final DiscussPostService discussPostService;
+    private final TopicService topicService;
 
     public CommentHitsVO search(String keyword, int page, int size) {
         CommentHitsVO vo = new CommentHitsVO();
@@ -30,10 +33,11 @@ public class CommentSearchService {
         String word = keyword == null ? "" : keyword.trim();
         if (word.isEmpty() || word.length() > 100)
             return vo;
+        String topic = Topics.only(word);
         // 百分号和下划线在这里是普通的字
         String escaped = word.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        vo.setTotalRows(mapper.countComments(escaped));
-        List<Comment> comments = mapper.searchComments(escaped, (page - 1) * size, size);
+        vo.setTotalRows(topic != null ? topicService.count(topic).getReplies() : mapper.countComments(escaped));
+        List<Comment> comments = topic != null ? topicService.replies(topic, page, size) : mapper.searchComments(escaped, (page - 1) * size, size);
         if (comments.isEmpty())
             return vo;
         Map<Long, User> users = userService.getUsersByIds(comments.stream().map(Comment::getUserId).distinct().toList())

@@ -66,6 +66,7 @@ public final class LimitRules {
             new Rule("activate", By.VISITOR, SEND, List.of("/api/register/activate"), 20, TEN_MINUTES),
             new Rule("forget", By.VISITOR, SEND, List.of("/api/auth/forget-password/**"), 20, TEN_MINUTES),
             new Rule("search", By.USER, READ, List.of("/api/post/search", "/api/comment/search"), 60, MINUTE),
+            new Rule("find-topics", By.USER, READ, List.of("/api/topic/**"), 120, MINUTE),
             new Rule("stream", By.VISITOR, READ, List.of("/api/post/stream"), 30, MINUTE),
 
             // 登录后才能用的。带 day 的是一天的总数，不然脚本放慢一点，一直刷也没人管

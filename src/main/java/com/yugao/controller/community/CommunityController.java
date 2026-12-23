@@ -9,6 +9,7 @@ import com.yugao.result.ResultResponse;
 import com.yugao.service.business.board.BoardCategoryService;
 import com.yugao.service.business.community.CommunitySettings;
 import com.yugao.service.business.community.SocialService;
+import com.yugao.service.business.community.TopicService;
 import com.yugao.service.business.post.PollService;
 import com.yugao.service.business.push.PushService;
 import com.yugao.service.business.search.CommentSearchService;
@@ -39,6 +40,7 @@ public class CommunityController {
     private final CommunitySettings settings;
     private final BoardCategoryService categories;
     private final CommentSearchService commentSearch;
+    private final TopicService topicService;
 
     private static ResponseEntity<ResultFormat> ok(Object data) {
         return ResultResponse.success(data);
@@ -144,6 +146,18 @@ public class CommunityController {
                                                        @RequestParam(name = "currentPage", defaultValue = "1") int currentPage,
                                                        @RequestParam(name = "pageSize", defaultValue = "20") int pageSize) {
         return ok(commentSearch.search(keyword, page(currentPage), size(pageSize)));
+    }
+
+    // —— 话题
+    @GetMapping("/topic")
+    public ResponseEntity<ResultFormat> topics(@RequestParam(name = "q", defaultValue = "") String q,
+                                               @RequestParam(name = "size", defaultValue = "8") int size) {
+        return ok(topicService.find(q, Math.min(Math.max(size, 1), 20)));
+    }
+
+    @GetMapping("/topic/info")
+    public ResponseEntity<ResultFormat> topic(@RequestParam("name") String name) {
+        return ok(topicService.get(name));
     }
 
     // —— 推送

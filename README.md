@@ -18,7 +18,7 @@ A community forum. This repository is the backend: Java 17 + Spring Boot, holdin
 
 | 中文 | English |
 |---|---|
-| **发帖和盖楼**：Markdown、图片、视频、附件、投票、@人、收藏、分享 | **Posts and replies**: Markdown, pictures, video, files, polls, mentions, favourites, sharing |
+| **发帖和盖楼**：Markdown、图片、视频、附件、投票、@人、#话题、收藏、分享 | **Posts and replies**: Markdown, pictures, video, files, polls, mentions, topics, favourites, sharing |
 | **看帖**：按最新回复、最新发帖或最热排，新帖实时提醒，帖子和回复都能搜 | **Reading**: sort by latest reply, newest or most liked; live notice of new posts; search in posts and replies |
 | **砖**：论坛币，发言和被赞能得到，可以送人，也可以凑起来建新板块 | **Bricks**: the forum's coin, earned by taking part; tip others or pool them to open a new board |
 | **称号**：按经验升级或由管理员发，图案和动效能换，等级越高能传的文件越大 | **Titles**: earned by experience or given by admins; editable badges; higher levels can upload larger files |
@@ -39,7 +39,7 @@ cd gforo-backend
 
 **2. 放好 `init.sql` | Add `init.sql`**
 
-仓库里不带建表用的初始数据。先把 `init.sql` 放到 `docker-compose.yml` 旁边，再做后面的步骤，不然数据库是空的，后端启动不了。之后的表结构变化由后端启动时自动更新（`src/main/resources/db/migration`）。
+仓库里不带建表用的初始数据。先把 `init.sql` 放到 `docker-compose.yml` 旁边，再做后面的步骤，不然数据库是空的，后端启动不了。之后的表结构变化由后端启动时自动更新（`src/main/resources/db/migration`，要用代码处理旧数据的在 `com/yugao/config/migration`）。
 
 The initial database is not in this repository. Put your `init.sql` next to `docker-compose.yml` first: without it the database is empty and the backend cannot start. Later schema changes are applied automatically at startup.
 
@@ -98,7 +98,7 @@ The passwords and keys in this repository are public examples. Change every one 
 | MySQL 8 + MyBatis-Plus + Flyway | 数据和表结构更新 · data and schema migrations |
 | Redis | 登录状态、验证码、限制次数、缓存 · sessions, captchas, rate limits, cache |
 | Kafka | 通知、经验和搜索数据的后台处理 · notifications, experience and search indexing |
-| Elasticsearch | 搜帖子 · post search |
+| Elasticsearch | 搜帖子（话题和回复直接查数据库）· post search (topics and replies are looked up in MySQL) |
 | SSE（`/api/post/stream`） | 新帖实时提醒 · live notice of new posts |
 | SSE（`/api/notification/stream`） | 有新通知或私信时告诉本人，不带内容 · tells you when something new arrives, without its content |
 
