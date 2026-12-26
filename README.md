@@ -43,6 +43,9 @@ cd gforo-backend
 
 The initial database is not in this repository. Put your `init.sql` next to `docker-compose.yml` first: without it the database is empty and the backend cannot start. Later schema changes are applied automatically at startup.
 
+> ⚠️ `init.sql` 里有真实用户的邮箱和密码摘要，不要提交，也不要发给别人。
+> `init.sql` holds real user emails and password hashes. Never commit or share it.
+
 **3. 构建并启动 | Build and start**
 
 ```bash
@@ -124,6 +127,9 @@ Four tables, checked with `@PreAuthorize`; moderators can be limited to one boar
 **登录 Sign-in**：访问令牌 1 小时，刷新令牌 30 天，记录在 Redis 里。一个账号最多同时在 3 个地方登录。
 Access tokens last 1 hour and refresh tokens 30 days, tracked in Redis. An account can be signed in on 3 devices at once.
 
+**找回密码 Password reset**：邮件里的六位数 3 分钟内有效，猜错 5 次或用过一次就作废，而且只认当初要验证码的那台设备。改完密码，所有设备都会退出登录。
+The six-digit code lasts 3 minutes, dies after 5 wrong guesses or one use, and only works on the device that asked for it. Changing the password signs out every device.
+
 **限次数 Rate limits**：都在 `service/limiter` 一个模块里。数字全写在 `LimitRules.java` 一张表里，按接口限的加一行就生效；要看是谁、发给谁的，在表里加一条，再到 `Limits.java` 加一个方法。别处只能通过 `Limits` 限次数，绕不过去。登录后按账号算，没登录按网络地址算，超过了返回 429 和要等的秒数。每样都有短时间和一天两个上限，脚本放慢了也不能一直刷。发帖、回复和私信的次数在后台“社区”页改。
 Everything lives in `service/limiter`. All numbers are in one table, `LimitRules.java`: a limit on an endpoint is one more row; one that depends on who does what to whom also gets a method in `Limits.java`, the only way in from other code. Members are counted by account and guests by address; going over returns 429 with the seconds to wait. Most actions have a short limit and a daily one, so a slow script can't run forever. Limits on posts, replies and messages are set in admin → Community.
 
@@ -132,7 +138,7 @@ Everything lives in `service/limiter`. All numbers are in one table, `LimitRules
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LayoutServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,TitleBusinessServiceTest,VisitorAddressTest'
+./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LayoutServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,QuotesTest,TitleBusinessServiceTest,TopicsTest,VisitorAddressTest'
 ```
 
 Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。
