@@ -1,8 +1,8 @@
 # 🌟 Gforo
 
-一个大家一起盖楼的论坛。这个仓库是后端：Java 17 + Spring Boot，负责数据、权限和全部业务。网站页面在另一个项目 `gforo-web`（Next.js）里。
+一个大家一起盖楼的论坛。这个仓库是后端：Java 17 + Spring Boot，负责数据、权限和全部业务。网站页面在 [gforo-frontend](https://github.com/Gabri177/gforo-frontend/tree/gforo-next) 的 `gforo-next` 分支（Next.js）。
 
-A community forum. This repository is the backend: Java 17 + Spring Boot, holding the data, permissions and business logic. The site itself lives in a separate project, `gforo-web` (Next.js).
+A community forum. This repository is the backend: Java 17 + Spring Boot, holding the data, permissions and business logic. The site itself is on the `gforo-next` branch of [gforo-frontend](https://github.com/Gabri177/gforo-frontend/tree/gforo-next) (Next.js).
 
 ![帖子和投票 | A post with a poll](docs/desktop-post.jpg)
 
@@ -56,9 +56,11 @@ docker compose up -d
 接口在 `http://localhost/api`。打开 <http://localhost/api/board> 能看到板块数据，就说明好了。
 The API is at `http://localhost/api`. If <http://localhost/api/board> returns the boards, it works.
 
-**4. 启动网站 | Start the site**（在 `gforo-web` 里 | in `gforo-web`）
+**4. 启动网站 | Start the site**（换个文件夹 | in another folder）
 
 ```bash
+git clone -b gforo-next https://github.com/Gabri177/gforo-frontend.git
+cd gforo-frontend
 npm install
 npm run build
 GFORO_WS_BASE=ws://localhost/ws npm start
@@ -94,8 +96,8 @@ The passwords and keys in this repository are public examples. Change every one 
 ## 🧱 结构 | Architecture
 
 ```text
-浏览器 Browser ──▶ gforo-web (Next.js) ──▶ nginx :80 ─┬─ /api ──▶ Spring Boot :8080
-                                                      └─ /ws  ──▶ Netty :8081（私信 messages）
+浏览器 Browser ──▶ gforo-frontend (Next.js) ──▶ nginx :80 ─┬─ /api ──▶ Spring Boot :8080
+                                                           └─ /ws  ──▶ Netty :8081（私信 messages）
                           Spring Boot ──▶ MySQL · Redis · Kafka · Elasticsearch
 ```
 
