@@ -1,8 +1,8 @@
 # 🌟 Gforo
 
-一个大家一起盖楼的论坛。这个仓库是后端：Java 17 + Spring Boot，负责数据、权限和全部业务。网站页面在 [gforo-frontend](https://github.com/Gabri177/gforo-frontend/tree/gforo-next) 的 `gforo-next` 分支（Next.js）。
+一个大家一起盖楼的论坛。这个仓库是后端：Java 17 + Spring Boot，负责数据、权限和全部业务。网站页面在 [gforo-frontend](https://github.com/Gabri177/gforo-frontend)（Next.js）里。
 
-A community forum. This repository is the backend: Java 17 + Spring Boot, holding the data, permissions and business logic. The site itself is on the `gforo-next` branch of [gforo-frontend](https://github.com/Gabri177/gforo-frontend/tree/gforo-next) (Next.js).
+A community forum. This repository is the backend: Java 17 + Spring Boot, holding the data, permissions and business logic. The site itself is in [gforo-frontend](https://github.com/Gabri177/gforo-frontend) (Next.js).
 
 ![帖子和投票 | A post with a poll](docs/desktop-post.jpg)
 
@@ -30,10 +30,10 @@ A community forum. This repository is the backend: Java 17 + Spring Boot, holdin
 需要 [Docker](https://www.docker.com/products/docker-desktop)（带 Compose）、JDK 17，运行网站还要 Node 20.9 以上。
 You need [Docker](https://www.docker.com/products/docker-desktop) with Compose, JDK 17, and Node 20.9 or later for the site.
 
-**1. 下载 | Get the code**（新版在 `gforo-next` 分支 | the new version is on the `gforo-next` branch）
+**1. 下载 | Get the code**
 
 ```bash
-git clone -b gforo-next https://github.com/Gabri177/gforo-backend.git
+git clone https://github.com/Gabri177/gforo-backend.git
 cd gforo-backend
 ```
 
@@ -59,7 +59,7 @@ The API is at `http://localhost/api`. If <http://localhost/api/board> returns th
 **4. 启动网站 | Start the site**（换个文件夹 | in another folder）
 
 ```bash
-git clone -b gforo-next https://github.com/Gabri177/gforo-frontend.git
+git clone https://github.com/Gabri177/gforo-frontend.git
 cd gforo-frontend
 npm install
 npm run build
