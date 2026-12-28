@@ -24,7 +24,8 @@
 | **砖**：论坛币，发言和被赞能得到，可以送人，也可以凑起来建新板块 | **Bricks**: the forum's coin, earned by taking part; tip others or pool them to open a new board |
 | **称号**：按经验升级或由管理员发，图案和动效能换，等级越高能传的文件越大 | **Titles**: earned by experience or given by admins; editable badges; higher levels can upload larger files |
 | **来往**：私信、关注、拉黑、通知、网页推送 | **People**: private messages, following, blocking, notifications, web push |
-| **管理**：板块和分类、公告（能带帖子、排先后）、举报、用户、发砖、群发通知、发言限制、屏蔽词、社区规则 | **Admin**: boards and categories, announcements (with linked posts, reorderable), reports, users, bricks, broadcasts, rate limits, blocked words, community rules |
+| **登录**：用户名和密码，或者谷歌账号（在后台打开） | **Sign-in**: username and password, or a Google account (turned on in the admin pages) |
+| **管理**：板块和分类、公告（能带帖子、排先后）、举报、最新回复、用户、身份和权限、发砖、群发通知、发言限制、屏蔽词、社区规则 | **Admin**: boards and categories, announcements (with linked posts, reorderable), reports, latest replies, users, roles and permissions, bricks, broadcasts, rate limits, blocked words, community rules |
 
 
 网站长什么样，看 [gforo-frontend](https://github.com/Gabri177/gforo-frontend#readme)，那边有动图。<br>
@@ -65,6 +66,22 @@ See [gforo-frontend](https://github.com/Gabri177/gforo-frontend#readme) for a to
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/admin-roles-dark.webp"><img src="docs/admin-roles.webp" width="100%" alt="身份和权限 | Roles and permissions"></picture>
+
+**身份和权限** · Roles<br>想要几种身份就建几种，勾上能做的事，再给到人。<br><sub>Make as many roles as you like, tick what each can do, and hand them out.</sub>
+
+</td>
+<td width="50%" valign="top">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/google-dark.webp"><img src="docs/google.webp" width="100%" alt="谷歌登录 | Google sign-in"></picture>
+
+**谷歌登录** · Google sign-in<br>在后台填两样东西就能打开，保存时会先问谷歌填得对不对。<br><sub>Fill in two fields to turn it on. They are checked with Google as you save.</sub>
+
+</td>
+</tr>
 </table>
 
 <a id="run"></a>
@@ -80,16 +97,7 @@ git clone https://github.com/Gabri177/gforo-backend.git
 cd gforo-backend
 ```
 
-**2. 放好 `init.sql` | Add `init.sql`**
-
-仓库里不带建表用的初始数据。先把 `init.sql` 放到 `docker-compose.yml` 旁边，再做后面的步骤，不然数据库是空的，后端启动不了。之后的表结构变化由后端启动时自动更新（`src/main/resources/db/migration`，要用代码处理旧数据的在 `com/yugao/config/migration`）。
-
-The initial database is not in this repository. Put your `init.sql` next to `docker-compose.yml` first: without it the database is empty and the backend cannot start. Later schema changes are applied automatically at startup.
-
-> ⚠️ `init.sql` 里有真实用户的邮箱和密码摘要，不要提交，也不要发给别人。<br>
-> `init.sql` holds real user emails and password hashes. Never commit or share it.
-
-**3. 构建并启动 | Build and start**
+**2. 构建并启动 | Build and start**
 
 ```bash
 ./mvnw -DskipTests package
@@ -99,7 +107,20 @@ docker compose up -d
 接口在 `http://localhost/api`。打开 <http://localhost/api/board> 能看到板块数据，就说明好了。<br>
 The API is at `http://localhost/api`. If <http://localhost/api/board> returns the boards, it works.
 
-**4. 启动网站 | Start the site**（换个文件夹 | in another folder）
+第一次启动会自己建好表、三个板块、站长账号和登录密钥，不用准备别的。站长的用户名和随机密码这样看：<br>
+The first start creates the tables, three boards, the owner account and the sign-in key by itself. Read the owner's username and random password with:
+
+```bash
+docker compose exec gforo-backend cat /app/data/first-login.txt
+```
+
+登录后到“设置”里改掉密码和邮箱，再删掉这个文件。<br>
+Change the password and email in Settings, then delete that file.
+
+> 已经有数据的，直接换成新版本启动就行，表会自动升级，数据不变。有旧的 `init.sql` 想接着用，就在第一次启动后端之前先导入空的 `gforo` 数据库；里面有用户的邮箱和密码摘要，不要提交，也不要发给别人。<br>
+> Already have data? Start the new version and the tables upgrade themselves. To keep using an old `init.sql`, import it into the empty `gforo` database before the backend first starts. It holds user emails and password hashes, so never commit or share it.
+
+**3. 启动网站 | Start the site**（换个文件夹 | in another folder）
 
 ```bash
 git clone https://github.com/Gabri177/gforo-frontend.git
@@ -112,25 +133,29 @@ GFORO_WS_BASE=ws://localhost/ws npm start
 然后打开 <http://localhost:3000>。<br>
 Then open <http://localhost:3000>.
 
-**5. 设置发件邮箱 | Set up email**
+**4. 设置发件邮箱 | Set up email**
 
-注册激活和找回密码要发邮件。用超级管理员登录网站，到 `/admin/settings/mail` 填写并测试，不用改配置文件。<br>
-Sign-up and password reset send email. Sign in as the super admin and fill it in at `/admin/settings/mail`; no config file needed.
+注册激活和找回密码要发邮件。用站长账号登录网站，到 `/admin/settings/mail` 填写并测试，不用改配置文件。<br>
+Sign-up and password reset send email. Sign in as the owner and fill it in at `/admin/settings/mail`; no config file needed.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mails-dark.webp"><img src="docs/mails.webp" width="100%" alt="激活账号、找回密码和测试邮件 | Activation, password reset and test mails"></picture></p>
 
 邮件的样子和文字在 `EmailBuilder.java`，按请求里的 `Accept-Language` 发中文或英文，没带就发中文。<br>
 The look and wording live in `EmailBuilder.java`; the language follows `Accept-Language` and defaults to Chinese.
 
+**5. 打开谷歌登录（可选）| Google sign-in (optional)**
+
+用站长账号打开 `/admin/settings/google`，照页面上的五步在谷歌那边建好，再把客户端 ID 和密钥填进来。密钥加密保存，不会再显示。正式网址必须是 HTTPS。<br>
+Open `/admin/settings/google` as the owner, follow the five steps shown there, then paste the client ID and secret. The secret is stored encrypted and never shown again. A public address must use HTTPS.
+
 <a id="live"></a>
 ## 🔒 正式上线前 | Before going live
 
-仓库里的密码和密钥都是示例，谁都看得到，上线前一定要换。<br>
-The passwords and keys in this repository are public examples. Change every one of them.
+仓库里的密码都是示例，谁都看得到，上线前一定要换。登录和加密用的密钥不在仓库里，第一次启动时各自生成，存在 `data/`，备份里也有。<br>
+The passwords in this repository are public examples. Change every one of them. The sign-in and encryption keys are not in the repository: each install makes its own in `data/`, and backups include them.
 
 | 要做的 To do | 在哪里 Where |
 |---|---|
-| 换登录密钥 Sign-in key | 给 `gforo-backend` 加环境变量 `JWT_SECRETKEY`，值用 `openssl rand -base64 48` 生成 · set `JWT_SECRETKEY` on `gforo-backend` |
 | 换数据库密码 MySQL password | `docker-compose.yml` 的 `MYSQL_ROOT_PASSWORD` 和 mysql 的 healthcheck，再给 `gforo-backend` 加 `SPRING_DATASOURCE_PASSWORD`。只对第一次启动有效，已经有数据的要先在 MySQL 里改 · only applies to a new database |
 | 换 Redis 密码 Redis password | `docker-compose.yml` 里有三处：`--requirepass`、healthcheck、`SPRING_DATA_REDIS_PASSWORD` · three places |
 | 填网站网址 Site address | 给 `gforo-backend` 加 `FRONTEND_URL`，如 `https://example.com`。激活邮件里的链接用它，不填会指向 `http://localhost:5173` · used in activation emails |
@@ -171,11 +196,17 @@ event             Kafka 收发 Kafka producers and consumers
 netty             私信用的 WebSocket the WebSocket server for messages
 ```
 
-**权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。<br>
-Four tables, checked with `@PreAuthorize`; moderators can be limited to one board.
+**权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。在后台“身份”里改，没有人能给出自己没有的权限；邮箱和谷歌登录的设置只有站长能动。<br>
+Four tables, checked with `@PreAuthorize`; moderators can be limited to one board. Edit them under admin → Roles. Nobody can hand out a permission they lack, and only the owner can change the mail and Google settings.
 
 **登录 Sign-in**：访问令牌 1 小时，刷新令牌 30 天，记录在 Redis 里。一个账号最多同时在 3 个地方登录。<br>
 Access tokens last 1 hour and refresh tokens 30 days, tracked in Redis. An account can be signed in on 3 devices at once.
+
+**谷歌登录 Google sign-in**：都在 `service/business/google`。谷歌确认过、而且由谷歌自己管的邮箱（Gmail 和 Workspace），和已有账号一样就直接连上；别的邮箱要先用密码登录，再到“设置”里连。<br>
+All in `service/business/google`. An address Google itself runs (Gmail or Workspace) links to the existing account with the same email; for any other address, sign in with the password first and link it in Settings.
+
+**私信 Private messages**：先存进数据库，再告诉双方。没存上就明说没发出去。<br>
+A message is saved before either side hears about it. If saving fails, the sender is told.
 
 **找回密码 Password reset**：邮件里的六位数 3 分钟内有效，猜错 5 次或用过一次就作废，而且只认当初要验证码的那台设备。改完密码，所有设备都会退出登录。<br>
 The six-digit code lasts 3 minutes, dies after 5 wrong guesses or one use, and only works on the device that asked for it. Changing the password signs out every device.
@@ -188,7 +219,7 @@ Everything lives in `service/limiter`. All numbers are in one table, `LimitRules
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ContentGuardTest,FileServiceTest,LayoutServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,QuotesTest,TitleBusinessServiceTest,TopicsTest,VisitorAddressTest'
+./mvnw test -Dtest='ActionLimiterTest,BrickServiceTest,ChatMessageDispatcherTest,ContentGuardTest,FileServiceTest,GoogleSignInTest,LayoutServiceTest,LimitRulesTest,LimitsTest,MailSettingServiceTest,MentionsTest,QuotesTest,RoleRulesTest,SignInKeyTest,TitleBusinessServiceTest,TopicsTest,VisitorAddressTest'
 ```
 
 Java 比 22 新时，要再加上 `-DargLine=-Dnet.bytebuddy.experimental=true`，不然有几个会报错。<br>
