@@ -1,5 +1,6 @@
 package com.yugao.mapper.brick;
 
+import org.apache.ibatis.annotations.Update;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.yugao.domain.brick.BrickLog;
 import com.yugao.vo.brick.BrickGrantVO;
@@ -26,6 +27,9 @@ public interface BrickLogMapper extends BaseMapper<BrickLog> {
 
     @Select("SELECT * FROM brick_log WHERE unique_key = #{key}")
     BrickLog findByKey(@Param("key") String key);
+
+    @Update("UPDATE brick_log SET unique_key = #{to} WHERE unique_key = #{from}")
+    int renameKey(@Param("from") String from, @Param("to") String to);
 
     @Select("SELECT COUNT(*) FROM brick_log WHERE user_id = #{userId} AND reason = #{reason} AND day = #{day}")
     int countOnDay(@Param("userId") Long userId, @Param("reason") String reason, @Param("day") LocalDate day);

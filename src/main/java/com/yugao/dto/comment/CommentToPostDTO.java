@@ -15,7 +15,7 @@ public class CommentToPostDTO {
     @Size(min = 1, max = 2000, message = "Content length must be between 1 and 2000")
     private String content; // 评论内容
 
-    @NotNull(message = "toPostUserId cannot be null")
+    /** 不用填，该通知谁由后端来定。留着是为了旧的页面还能用 */
     private Long toPostUserId;
 
 }

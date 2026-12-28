@@ -1,5 +1,6 @@
 package com.yugao.service.handler;
 
+import com.yugao.service.business.anonymous.Anonymity;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.RedisKeyConstants;
@@ -24,21 +25,23 @@ public class PostStream extends LiveStream {
 
     private final ObjectMapper objectMapper;
     private final UserHandler userHandler;
+    private final Anonymity anonymity;
 
-    public PostStream(StringRedisTemplate redis, RedisMessageListenerContainer container, ObjectMapper objectMapper, UserHandler userHandler) {
+    public PostStream(StringRedisTemplate redis, RedisMessageListenerContainer container, ObjectMapper objectMapper, UserHandler userHandler, Anonymity anonymity) {
         super(redis, container, RedisKeyConstants.POST_STREAM, MAX_LISTENERS, 0);
         this.objectMapper = objectMapper;
         this.userHandler = userHandler;
+        this.anonymity = anonymity;
     }
 
-    /** 连接数到上限时返回 null。 */
-    public SseEmitter join() {
-        return join(0, MAX_LISTENERS + 1);
+    /** 连接数到上限时返回 null。见 {@link LiveStream#joinPublic}。 */
+    public SseEmitter join(Long user, String address, boolean ours) {
+        return joinPublic(user, address, ours);
     }
 
     public void created(DiscussPost post) {
         try {
-            send(CREATED, new NewPostVO(post.getId(), post.getBoardId(), UserConverter.toSimpleVO(userHandler.getUser(post.getUserId()))));
+            send(CREATED, new NewPostVO(post.getId(), post.getBoardId(), anonymity.hides(post.getId()) ? null : UserConverter.toSimpleVO(userHandler.getUser(post.getUserId()))));
         } catch (Exception e) {
             log.warn("新帖推送失败：{}", e.getMessage());
         }

@@ -1,5 +1,10 @@
 package com.yugao.service.data.title.impl;
 
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Collection;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.yugao.domain.title.Title;
@@ -21,17 +26,33 @@ public class TitleServiceImpl implements TitleService {
     @Override
     public Title findTitleByUserId(Long userId) {
 
-        return titleMapper.selectTitleByUserId(userId) != null ?
-                titleMapper.selectTitleByUserId(userId) :
-                Title.getDefaultTitle();
+        Title title = titleMapper.selectTitleByUserId(userId);
+        return title != null ? title : Title.getDefaultTitle();
+    }
+
+    @Override
+    public Map<Long, Title> findTitlesByUserIds(Collection<Long> userIds) {
+        Map<Long, Title> titles = new HashMap<>();
+        if (userIds.isEmpty())
+            return titles;
+        List<TitleMapper.Worn> worn = titleMapper.selectWorn(userIds);
+        Map<Long, Title> byId = worn.isEmpty() ? Map.of() : titleMapper.selectBatchIds(worn.stream().map(TitleMapper.Worn::titleId).distinct().toList())
+                .stream().collect(Collectors.toMap(Title::getId, Function.identity()));
+        userIds.forEach(id -> titles.put(id, Title.getDefaultTitle()));
+        worn.stream().filter(one -> byId.containsKey(one.titleId())).forEach(one -> titles.put(one.userId(), byId.get(one.titleId())));
+        return titles;
     }
 
     @Override
     public List<Title> getAllExpTitles() {
+        return getTitlesByCondition(TitleConditionTypeEnum.EXP);
+    }
 
+    @Override
+    public List<Title> getTitlesByCondition(TitleConditionTypeEnum type) {
         LambdaQueryWrapper<Title> queryWrapper = Wrappers.lambdaQuery();
-        queryWrapper.eq(Title::getConditionType, TitleConditionTypeEnum.EXP);
-        queryWrapper.orderByAsc(Title::getConditionValue);
+        queryWrapper.eq(Title::getConditionType, type);
+        queryWrapper.orderByAsc(Title::getConditionValue, Title::getId);
         return titleMapper.selectList(queryWrapper);
     }
 

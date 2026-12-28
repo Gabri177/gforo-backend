@@ -13,7 +13,8 @@ public interface ChatService {
     List<ChatSessionDTO> getUserSessions();
 
     // 获取指定会话的所有消息
-    List<MessageVO> getMessagesForSession(Long sessionId);
+    /** 一段聊天里的一页，早的在前。after：这条之后的；before：这条之前最近的；都不给就是最近的。 */
+    List<MessageVO> getMessagesForSession(Long sessionId, Long after, Long before, int limit);
 
     // 搜索可发起私聊的用户
     List<SimpleUserVO> searchUsers(String keyword, Integer limit);

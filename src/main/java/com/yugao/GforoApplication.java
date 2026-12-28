@@ -9,13 +9,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class GforoApplication {
 
     public static void main(String[] args) {
-
-        try {
-            SpringApplication.run(GforoApplication.class, args);
-        } catch (Exception e) {
-            System.err.println("❌ 启动失败: " + e.getMessage());
-            e.printStackTrace();  // 打印完整异常堆栈
-        }
+        SpringApplication.run(GforoApplication.class, args);
     }
-
 }

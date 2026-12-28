@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +60,19 @@ public class SecretCipher {
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             log.error("Failed to decrypt a stored setting. The key file {} may have been replaced.", keyFile);
             return null;
+        }
+    }
+
+    /** 盖个章：同样的字永远得到同样的 32 个字节，没有密钥的人算不出来。用的是另外推出来的一把密钥，和加密的不是同一把。 */
+    public byte[] seal(String text) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key().getEncoded(), "HmacSHA256"));
+            byte[] own = mac.doFinal("seal".getBytes(StandardCharsets.UTF_8));
+            mac.init(new SecretKeySpec(own, "HmacSHA256"));
+            return mac.doFinal(text.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to sign", e);
         }
     }
 

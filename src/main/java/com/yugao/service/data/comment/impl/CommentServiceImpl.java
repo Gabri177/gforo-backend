@@ -1,5 +1,8 @@
 package com.yugao.service.data.comment.impl;
 
+import java.util.stream.Collectors;
+import java.util.Collection;
+import java.util.Date;
 import com.yugao.mapper.system.CommunityMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -10,6 +13,7 @@ import com.yugao.enums.CommentEntityTypeEnum;
 import com.yugao.enums.StatusEnum;
 import com.yugao.mapper.comment.CommentMapper;
 import com.yugao.service.data.comment.CommentService;
+import com.yugao.util.db.DeadlockRetry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -91,7 +95,7 @@ public class CommentServiceImpl implements CommentService {
         } else {
             queryWrapper.orderByDesc(Comment::getCreateTime);
         }
-        Page<Comment> page = new Page<>(currentPage, pageSize);
+        Page<Comment> page = new Page<>(currentPage, pageSize, false);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
     }
 
@@ -107,7 +111,7 @@ public class CommentServiceImpl implements CommentService {
         } else {
             queryWrapper.orderByDesc(Comment::getCreateTime);
         }
-        Page<Comment> page = new Page<>(currentPage, pageSize);
+        Page<Comment> page = new Page<>(currentPage, pageSize, false);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
     }
 
@@ -167,7 +171,7 @@ public class CommentServiceImpl implements CommentService {
         } else {
             queryWrapper.orderByDesc(Comment::getCreateTime, Comment::getId);
         }
-        Page<Comment> page = new Page<>(current, limit);
+        Page<Comment> page = new Page<>(current, limit, false);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
     }
 
@@ -177,6 +181,28 @@ public class CommentServiceImpl implements CommentService {
      * @param EntityId
      * @return
      */
+    @Override
+    public List<CommentMapper.FloorNumber> floorsOf(Long postId, Long userId, long from, int size, boolean isAsc) {
+        return commentMapper.floorsOf(postId, userId, from, size, isAsc);
+    }
+
+    @Override
+    public long countFloorsOf(Long postId, Long userId) {
+        return commentMapper.countFloorsOf(postId, userId);
+    }
+
+    @Override
+    public List<Comment> findCommentsInFloors(List<Long> floorIds) {
+        if (floorIds.isEmpty())
+            return Collections.emptyList();
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.ne(Comment::getStatus, StatusEnum.DELETED);
+        queryWrapper.eq(Comment::getEntityType, CommentEntityTypeEnum.POST_COMMENT_FLOOR);
+        queryWrapper.in(Comment::getEntityId, floorIds);
+        queryWrapper.orderByAsc(Comment::getCreateTime, Comment::getId);
+        return commentMapper.selectList(queryWrapper);
+    }
+
     @Override
     public List<Comment> findCommentListOfComment(Long EntityId) {
 
@@ -203,24 +229,42 @@ public class CommentServiceImpl implements CommentService {
         } else {
             queryWrapper.orderByDesc(Comment::getCreateTime);
         }
-        Page<Comment> page = new Page<>(current, limit);
+        Page<Comment> page = new Page<>(current, limit, false);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
     }
 
     @Override
     public Boolean addComment(Comment comment) {
-        if (commentMapper.insert(comment) == 0)
+        // 很多人同时回一个帖子会互相等。两步没有包在一个事务里，要各自重来，一起重来会存两遍
+        if (DeadlockRetry.call(() -> commentMapper.insert(comment)) == 0)
             return false;
-        communityMapper.refreshLastReply(comment.getPostId());
+        DeadlockRetry.run(() -> communityMapper.refreshLastReply(comment.getPostId()));
         return true;
     }
 
     @Override
     public Boolean deleteComment(Long commentId) {
-        LambdaUpdateWrapper<Comment> updateWrapper = new LambdaUpdateWrapper<>();
-        updateWrapper.eq(Comment::getId, commentId);
-        updateWrapper.set(Comment::getStatus, StatusEnum.DELETED);
-        if (commentMapper.update(null, updateWrapper) == 0)
+        return change(new LambdaUpdateWrapper<Comment>().eq(Comment::getId, commentId).ne(Comment::getStatus, StatusEnum.DELETED)
+                .set(Comment::getStatus, StatusEnum.DELETED), commentId);
+    }
+
+    @Override
+    public boolean deleteByAdmin(Long commentId, Long adminId) {
+        return change(new LambdaUpdateWrapper<Comment>().eq(Comment::getId, commentId).ne(Comment::getStatus, StatusEnum.DELETED)
+                .set(Comment::getStatus, StatusEnum.DELETED)
+                .set(Comment::getDeleteTime, new Date()).set(Comment::getDeleteBy, adminId), commentId);
+    }
+
+    @Override
+    public boolean restore(Long commentId) {
+        return change(new LambdaUpdateWrapper<Comment>().eq(Comment::getId, commentId).isNotNull(Comment::getDeleteTime)
+                .set(Comment::getStatus, StatusEnum.NORMAL)
+                .set(Comment::getDeleteTime, null).set(Comment::getDeleteBy, null), commentId);
+    }
+
+    /** 少了或多了一条回复，帖子的“最近回复”要重新算 */
+    private boolean change(LambdaUpdateWrapper<Comment> wrapper, Long commentId) {
+        if (commentMapper.update(null, wrapper) == 0)
             return false;
         communityMapper.refreshLastReplyOf(commentId);
         return true;
@@ -234,8 +278,15 @@ public class CommentServiceImpl implements CommentService {
         queryWrapper.eq(Comment::getUserId, userId);
         queryWrapper.orderByAsc(Comment::getCreateTime);
 
-        Page<Comment> page = new Page<>(current, limit);
+        Page<Comment> page = new Page<>(current, limit, false);
         return commentMapper.selectPage(page, queryWrapper).getRecords();
+    }
+
+    @Override
+    public Map<Long, Long> postIdsOf(Collection<Long> commentIds) {
+        return commentIds.isEmpty() ? Map.of() : commentMapper.selectList(new LambdaQueryWrapper<Comment>()
+                .select(Comment::getId, Comment::getPostId).in(Comment::getId, commentIds).isNotNull(Comment::getPostId))
+                .stream().collect(Collectors.toMap(Comment::getId, Comment::getPostId));
     }
 
     @Override

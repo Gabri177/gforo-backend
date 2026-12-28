@@ -1,5 +1,7 @@
 package com.yugao.controller.proposal;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.util.db.DeadlockRetry;
 import com.yugao.dto.proposal.BackProposalDTO;
 import com.yugao.dto.proposal.ProposalGoalDTO;
@@ -59,6 +61,7 @@ public class BoardProposalController {
         return ResultResponse.success(null);
     }
 
+    @Logged(AdminActionEnum.PROPOSAL_REJECT)
     @PreAuthorize("hasAuthority('board:proposal:any')")
     @PutMapping("/admin/board-proposal/{id}/reject")
     public ResponseEntity<ResultFormat> reject(@PathVariable("id") Long id, @Validated @RequestBody RejectProposalDTO dto) {
@@ -66,6 +69,7 @@ public class BoardProposalController {
         return ResultResponse.success(null);
     }
 
+    @Logged(AdminActionEnum.PROPOSAL_GOAL)
     @PreAuthorize("hasAuthority('board:proposal:any')")
     @PutMapping("/admin/board-proposal/goal")
     public ResponseEntity<ResultFormat> updateGoal(@Validated @RequestBody ProposalGoalDTO dto) {

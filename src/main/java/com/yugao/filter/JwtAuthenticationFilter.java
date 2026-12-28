@@ -1,5 +1,7 @@
 package com.yugao.filter;
 
+import com.yugao.controller.open.OpenErrors;
+import org.springframework.web.util.UrlPathHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.SecurityWhiteListConstants;
 import com.yugao.domain.user.User;
@@ -42,6 +44,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserHandler userHandler;
     private static final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
+
+    /** 开放接口只认令牌，不认网页的登录，见 TokenAuthenticationFilter */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return OpenErrors.covers(new UrlPathHelper().getPathWithinApplication(request));
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {

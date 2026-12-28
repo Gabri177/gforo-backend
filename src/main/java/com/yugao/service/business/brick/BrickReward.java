@@ -48,6 +48,14 @@ public class BrickReward {
         quietly(() -> brickService.takeBack(commentKey(commentId)));
     }
 
+    public void postRestored(Long postId) {
+        quietly(() -> brickService.giveBack(postKey(postId)));
+    }
+
+    public void commentRestored(Long commentId) {
+        quietly(() -> brickService.giveBack(commentKey(commentId)));
+    }
+
     private static String postKey(Long id) {
         return "post:" + id;
     }

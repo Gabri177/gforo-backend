@@ -1,5 +1,7 @@
 package com.yugao.controller.layout;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.admin.AddCarouselDTO;
 import com.yugao.dto.admin.CarouselOrderDTO;
 import com.yugao.dto.admin.UpdateCarouselDTO;
@@ -25,6 +27,7 @@ public class LayoutController {
         return ResultResponse.success(layoutService.getAllCarousels());
     }
 
+    @Logged(AdminActionEnum.ANNOUNCEMENT_UPDATE)
     @PreAuthorize("hasAnyAuthority('carousel:update:any')")
     @PutMapping("/carousel")
     public ResponseEntity<ResultFormat> updateCarousel(
@@ -35,6 +38,7 @@ public class LayoutController {
         return ResultResponse.success(null);
     }
 
+    @Logged(AdminActionEnum.ANNOUNCEMENT_ADD)
     @PreAuthorize("hasAnyAuthority('carousel:add:any')")
     @PostMapping("/carousel")
     public ResponseEntity<ResultFormat> addCarousel(
@@ -45,6 +49,7 @@ public class LayoutController {
         return ResultResponse.success(null);
     }
 
+    @Logged(AdminActionEnum.ANNOUNCEMENT_DELETE)
     @PreAuthorize("hasAnyAuthority('carousel:delete:any')")
     @DeleteMapping("/carousel/{id}")
     public ResponseEntity<ResultFormat> deleteCarousel(
@@ -55,6 +60,7 @@ public class LayoutController {
         return ResultResponse.success(null);
     }
 
+    @Logged(AdminActionEnum.ANNOUNCEMENT_ORDER)
     @PreAuthorize("hasAnyAuthority('carousel:update:any')")
     @PutMapping("/carousel/order")
     public ResponseEntity<ResultFormat> sortCarousels(

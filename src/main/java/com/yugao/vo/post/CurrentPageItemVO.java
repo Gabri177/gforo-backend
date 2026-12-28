@@ -17,5 +17,6 @@ public class CurrentPageItemVO {
 
     private SimpleUserVO lastReplyUser; // 最近是谁回复的，没人回复时为空
 
+    private PlayVO play; // 用的是哪种玩法，普通帖子为空
     private boolean poll; // 帖子里有投票
 }

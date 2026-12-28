@@ -1,5 +1,7 @@
 package com.yugao.controller.admin;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.system.GoogleSettingDTO;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
@@ -24,6 +26,7 @@ public class AdminGoogleController {
         return ResultResponse.success(settings.view());
     }
 
+    @Logged(AdminActionEnum.GOOGLE_SAVE)
     @PutMapping
     public ResponseEntity<ResultFormat> save(@Validated @RequestBody GoogleSettingDTO dto) {
         settings.save(dto, SecurityUtils.mustGetLoginUserId());

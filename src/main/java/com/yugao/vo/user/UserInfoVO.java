@@ -1,5 +1,6 @@
 package com.yugao.vo.user;
 
+import com.yugao.vo.moderation.MuteVO;
 import com.yugao.enums.StatusEnum;
 import com.yugao.vo.auth.AccessControlVO;
 import com.yugao.vo.title.SimpleTitleVO;
@@ -37,7 +38,8 @@ public class UserInfoVO {
     private Integer expPoints;
 
     private SimpleTitleVO title;
-    // 下面两样只有本人看得到
+    // 下面几样只有本人看得到
+    private MuteVO mute; // 正在禁言才有
     private Boolean hasPassword;
     private String googleEmail;
 }

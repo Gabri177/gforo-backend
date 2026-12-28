@@ -34,7 +34,15 @@ public class VisitorAddress {
         return pick(Collections.list(request.getHeaders("X-Forwarded-For")), request.getRemoteAddr());
     }
 
-    String pick(List<String> forwarded, String peer) {
+    /** 是不是自己的机器直接发来的，比如网站的服务器。经过的每一台都要是自己的。 */
+    public boolean ours(HttpServletRequest request) {
+        List<String> hops = new ArrayList<>(List.of(String.join(",", Collections.list(request.getHeaders("X-Forwarded-For"))).split(",")));
+        hops.add(request.getRemoteAddr());
+        return hops.stream().map(String::trim).filter(hop -> !hop.isEmpty()).map(VisitorAddress::parse).allMatch(hop -> hop != null && isOurs(hop));
+    }
+
+    /** 不是普通请求的时候用，比如 WebSocket。forwarded 是所有的 X-Forwarded-For，peer 是直接连过来的那一家。 */
+    public String pick(List<String> forwarded, String peer) {
         List<InetAddress> hops = new ArrayList<>();
         for (String part : String.join(",", forwarded).split(","))
             hops.add(parse(part.trim()));

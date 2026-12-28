@@ -1,5 +1,6 @@
 package com.yugao.netty.handler;
 
+import com.yugao.netty.util.ChannelWork;
 import com.yugao.domain.websocket.WsMessage;
 import com.yugao.enums.WsMessageTypeEnum;
 import com.yugao.netty.dispatcher.ChatMessageDispatcher;
@@ -26,16 +27,21 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
     private final SessionService sessionService;
     private final ChatMessageDispatcher chatMessageDispatcher;
     private final Limits limits;
+    private final ChannelWork work;
 
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, TextWebSocketFrame msg) {
+        String text = msg.text();
+        work.run(ctx, () -> receive(ctx, text));
+    }
+
+    private void receive(ChannelHandlerContext ctx, String text) {
 
 
         String deviceId = (String) ctx.channel().attr(AttributeKey.valueOf("deviceId")).get();
         String userId = (String) ctx.channel().attr(AttributeKey.valueOf("userId")).get();
         if(!sessionService.isDeviceSessionExist(Long.parseLong(userId), deviceId)){
-            System.out.println("❌ 连接已失效，断开连接：" + ctx.channel().id());
             // 移除全局map中的channel实例
             channelRegistry.removeByChannel(ctx.channel());
             ctx.close();
@@ -45,32 +51,27 @@ public class WebSocketHandler extends SimpleChannelInboundHandler<TextWebSocketF
             ctx.close();
             return;
         }
-        String text = msg.text();
         WsMessage message = SerializeUtil.fromJson(text, WsMessage.class);
         String type = message.getType();
 
         switch (type) {
             case "ping":
-//                System.out.println("收到心跳：" + text);
-                wsUtil.sendMsg(userId, WsMessageTypeEnum.HEARTBEAT, null);
+                wsUtil.reply(ctx.channel(), WsMessageTypeEnum.HEARTBEAT, null);
                 break;
             case "chat":
                 chatMessageDispatcher.dispatchChatMessage(userId, message.getContent());
                 break;
             default:
-                System.out.println("未识别的消息类型: " + type);
         }
     }
 
     @Override
     public void handlerAdded(ChannelHandlerContext ctx) {
-        System.out.println("🟢 新连接：" + ctx.channel().id());
     }
 
     @Override
     public void handlerRemoved(ChannelHandlerContext ctx) {
         channelRegistry.removeByChannel(ctx.channel());
-        System.out.println("🔴 连接断开：" + ctx.channel().id());
     }
 
 }

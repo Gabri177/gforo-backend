@@ -1,8 +1,11 @@
 package com.yugao.service.business.user.impl;
 
+import com.yugao.service.business.token.AccessTokens;
+import com.yugao.service.business.anonymous.Anonymity;
+import com.yugao.service.business.moderation.MuteService;
 import com.yugao.mapper.user.GoogleAccountMapper;
 import com.yugao.service.business.community.ContentGuard;
-import com.yugao.constants.KafkaEventType;
+import com.yugao.constants.EventTypes;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.converter.CommentConverter;
 import com.yugao.converter.PostConverter;
@@ -30,6 +33,7 @@ import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.data.title.TitleService;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
+import com.yugao.service.business.session.SessionService;
 import com.yugao.service.handler.TokenHandler;
 import com.yugao.service.handler.UserHandler;
 import com.yugao.service.limiter.Limits;
@@ -60,6 +64,7 @@ import java.util.stream.Collectors;
 public class UserBusinessServiceImpl implements UserBusinessService {
 
     private final ContentGuard contentGuard;
+    private final MuteService muteService;
     private final UserService userService;
     private final UserValidator userValidator;
     private final Limits limits;
@@ -69,18 +74,22 @@ public class UserBusinessServiceImpl implements UserBusinessService {
     private final CaptchaValidator captchaValidator;
     private final CaptchaService captchaService;
     private final VOBuilder voBuilder;
+    private final Anonymity anonymity;
     private final LikeService likeService;
     private final UserHandler userHandler;
     private final TokenHandler tokenHandler;
+    private final SessionService sessionService;
     private final EventHandler eventHandler;
     private final TitleService titleService;
     private final GoogleAccountMapper googleAccounts;
+    private final AccessTokens accessTokens;
 
 
     /** 他能用哪些办法登录，只给本人看。 */
     private UserInfoVO withSignIn(UserInfoVO vo, User user) {
         vo.setHasPassword(user.getPassword() != null);
         vo.setGoogleEmail(googleAccounts.emailOf(user.getId()));
+        vo.setMute(muteService.current(user.getId()));
         return vo;
     }
 
@@ -100,8 +109,8 @@ public class UserBusinessServiceImpl implements UserBusinessService {
             userInfoVO = withSignIn(UserConverter.toUserInfoVO(userDomain, false), userDomain);
         else
             userInfoVO = UserConverter.toUserInfoVO(userDomain, true);
-        userInfoVO.setPostCount(discussPostService.getDiscussPostRows(curUserId, 0L));
-        userInfoVO.setCommentCount(commentService.getCommentCountByUserId(curUserId));
+        userInfoVO.setPostCount(anonymity.openPosts(curUserId));
+        userInfoVO.setCommentCount(anonymity.openReplies(curUserId));
         userInfoVO.setAccessControl(voBuilder.buildAccessControlVO(curUserId));
         userInfoVO.setGetLikeCount(likeService.countUserGetLikes(curUserId));
         userInfoVO.setTitle(TitleConverter.toSimpleTitleVO(titleService.findTitleByUserId(curUserId)));
@@ -120,6 +129,9 @@ public class UserBusinessServiceImpl implements UserBusinessService {
             throw new BusinessException(ResultCodeEnum.USER_PASSWORD_UPDATE_ERROR);
         // 更新缓存
         userHandler.updateUserCache(userId);
+        // 改密码常常是因为怕别人登录了，手上这台留着，别处都要重新登录，令牌也全部作废
+        sessionService.removeOtherDevices(userId, SecurityUtils.mustGetLoginUser().getDeviceId());
+        accessTokens.revokeAll(userId);
         return ResultResponse.success(null);
     }
 
@@ -128,6 +140,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
         User userDomain = userValidator.validateUserIdExists(userId);
+        muteService.check(userId);
         contentGuard.words(userInfoUpdateDTO.getNickname(), userInfoUpdateDTO.getBio());
         if(!userService.updateUserProfile(userDomain.getId(), userInfoUpdateDTO))
             throw new BusinessException(ResultCodeEnum.USER_PROFILE_UPDATE_ERROR);
@@ -149,12 +162,12 @@ public class UserBusinessServiceImpl implements UserBusinessService {
                 RedisKeyConstants.CHANGE_EMAIL,
                 userVerifyEmailDTO.getEmail());
         EmailBuilder.Mail mail = emailBuilder.changeEmail(code);
-        // 将事件发送到Kafka 异步消费
+        // 放到后台去发，不用等
         eventHandler.sendHtmlEmail(
                 userVerifyEmailDTO.getEmail(),
                 mail.subject(),
                 mail.html(),
-                KafkaEventType.CHANGE_EMAIL
+                EventTypes.CHANGE_EMAIL
         );
 
         return ResultResponse.success(null);
@@ -182,6 +195,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
         userValidator.validateUsernameChangeInterval(userId);
+        muteService.check(userId);
         contentGuard.words(userChangeUsernameDTO.getUsername());
         if (!userService.updateUsername(userId, userChangeUsernameDTO.getUsername()))
             throw new BusinessException(ResultCodeEnum.USER_USERNAME_UPDATE_ERROR);
@@ -223,8 +237,9 @@ public class UserBusinessServiceImpl implements UserBusinessService {
         Set<Long> postIds = comments.stream()
                 .map(Comment::getPostId)
                 .collect(Collectors.toSet());
-        List<SimpleDiscussPostVO> posts = discussPostService.getDiscussPostsByIds(postIds.stream().toList())
-                .stream()
+        List<DiscussPost> found = discussPostService.getDiscussPostsByIds(postIds.stream().toList());
+        Anonymity.Masks masks = anonymity.ofIds(postIds);
+        List<SimpleDiscussPostVO> posts = found.stream()
                 .map(PostConverter::toSimpleDiscussPostVO)
                 .toList();
         Map<Long, SimpleDiscussPostVO> postMap = posts.stream()
@@ -238,12 +253,12 @@ public class UserBusinessServiceImpl implements UserBusinessService {
             userCommentsItemVO.setPostInfo(postInfo);
             SimpleUserVO targetUserInfo = null;
             if (targetUserMap.get(comment.getTargetId()) != null)
-                targetUserInfo = UserConverter.toSimpleVO(targetUserMap.get(comment.getTargetId()));
+                targetUserInfo = masks.show(comment.getPostId(), comment.getTargetId(), targetUserMap.get(comment.getTargetId()));
             userCommentsItemVO.setCommentInfo(
                     CommentConverter.toCommentVO(
                             comment,
                             targetUserInfo,
-                            UserConverter.toSimpleVO(authorMap.get(comment.getUserId())),
+                            masks.show(comment.getPostId(), comment.getUserId(), authorMap.get(comment.getUserId())),
                             likeService.countLikeComment(comment.getId()),
                             likeService.checkLikeComment(comment.getId())
                     )
@@ -264,25 +279,11 @@ public class UserBusinessServiceImpl implements UserBusinessService {
         if (tarUser == null)
             userId = SecurityUtils.mustGetLoginUserId();
 
-        // 总帖子数量，用于分页
-        Long totalRows = discussPostService.getDiscussPostRows(userId, 0L);
-
-        // 分页查询帖子
-        // userId = 0 表示查询所有用户的帖子
-        List<DiscussPost> postList = discussPostService.getDiscussPosts(
-                userId, 0L, currentPage, pageSize, 0);
-
-        List<CurrentPageItemVO> discussPostListVOList = new ArrayList<>();
+        // 在匿名板块发的，只有自己看得到
+        Set<Long> hidden = userId.equals(SecurityUtils.getLoginUserId()) ? Set.of() : anonymity.boards();
+        Long totalRows = discussPostService.countPostsOf(userId, hidden);
+        List<CurrentPageItemVO> discussPostListVOList = voBuilder.buildCurrentPageItemVOList(discussPostService.getPostsOf(userId, hidden, currentPage, pageSize));
         CurrentPageVO currentPageVO = new CurrentPageVO();
-
-        // 封装帖子+作者+点赞数
-        if (!postList.isEmpty()) {
-            for (DiscussPost post : postList) {
-                CurrentPageItemVO currentPageItemVO = voBuilder.buildCurrentPageItemVO(post);
-
-                discussPostListVOList.add(currentPageItemVO);
-            }
-        }
         // 封装分页信息和数据
         currentPageVO.setTotalRows(totalRows);
         currentPageVO.setCurrentPage(currentPage);

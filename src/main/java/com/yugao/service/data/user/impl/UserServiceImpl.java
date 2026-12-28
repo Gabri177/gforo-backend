@@ -78,7 +78,7 @@ public class UserServiceImpl implements UserService {
     public List<User> getUsers(Long id, Integer currentPage, Integer pageSize, Integer curUserLevel) {
 
         return userMapper.getUsersWithLowerRoleLevel(
-                new Page<>(currentPage, pageSize),
+                new Page<>(currentPage, pageSize, false),
                 id,
                 curUserLevel
         );
@@ -88,7 +88,7 @@ public class UserServiceImpl implements UserService {
     public List<User> getUsers(Long userId, String usernameKeyWord, Integer currentPage, Integer pageSize, Integer curUserLevel) {
 
         return userMapper.getUsersWithLowerRoleLevelAndUsernameLike(
-                new Page<>(currentPage, pageSize),
+                new Page<>(currentPage, pageSize, false),
                 userId,
                 curUserLevel,
                 usernameKeyWord

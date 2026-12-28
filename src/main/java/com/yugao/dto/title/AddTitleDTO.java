@@ -1,5 +1,6 @@
 package com.yugao.dto.title;
 
+import com.yugao.enums.TitleConditionTypeEnum;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -17,7 +18,10 @@ public class AddTitleDTO {
     @Size(max = 100, message = "Description is too long")
     private String description;
 
-    /** 填了就是等级称号，经验到了自动得到；不填就是由管理员发的称号 */
+    /** 做到什么就自动得到，比如连续签到。不填就看下面填没填：填了是等级，不填是由管理员发的 */
+    private TitleConditionTypeEnum conditionType;
+
+    /** 要多少：等级是经验，自动徽章是天数、帖子数这些 */
     @Min(value = 1, message = "Experience is out of range")
     @Max(value = 1_000_000, message = "Experience is out of range")
     private Integer conditionValue;
@@ -30,9 +34,4 @@ public class AddTitleDTO {
     /** 动效的名字，空字符串就是由前端按图案配 */
     @Pattern(regexp = "[a-z]{0,20}", message = "Effect is invalid")
     private String effect;
-
-    /** 有了它，单个文件最大能传多少 MB，不填或 0 就是不加 */
-    @Min(value = 0, message = "File size is out of range")
-    @Max(value = 10_240, message = "File size is out of range")
-    private Integer fileMb;
 }

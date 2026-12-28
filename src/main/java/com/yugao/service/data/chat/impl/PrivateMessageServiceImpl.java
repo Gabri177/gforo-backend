@@ -1,6 +1,6 @@
 package com.yugao.service.data.chat.impl;
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.mapper.chat.PrivateMessageMapper;
 import com.yugao.service.data.chat.PrivateMessageService;
@@ -15,24 +15,19 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         implements PrivateMessageService {
 
     @Override
-    public List<PrivateMessage> getMessagesBySession(Long sessionId) {
-        return lambdaQuery()
+    public List<PrivateMessage> getMessagesBySession(Long sessionId, Long after, Long before, int limit) {
+        boolean onwards = after != null;
+        // 编号就是先后。时间只精确到秒，同一秒发的几条分不出来
+        List<PrivateMessage> page = lambdaQuery()
                 .eq(PrivateMessage::getSessionId, sessionId)
-                .orderByAsc(PrivateMessage::getCreateTime)
-                // 时间只精确到秒，同一秒发的几条要靠编号排先后
-                .orderByAsc(PrivateMessage::getId)
+                .gt(onwards, PrivateMessage::getId, after)
+                .lt(before != null, PrivateMessage::getId, before)
+                .orderBy(true, onwards, PrivateMessage::getId)
+                .last("LIMIT " + Math.max(1, Math.min(limit, MOST)))
                 .list();
+        return onwards ? page : page.reversed();
     }
 
-    @Override
-    public PrivateMessage getLastMessage(Long sessionId) {
-        return lambdaQuery()
-                .eq(PrivateMessage::getSessionId, sessionId)
-                .orderByDesc(PrivateMessage::getCreateTime)
-                .orderByDesc(PrivateMessage::getId)
-                .last("LIMIT 1")
-                .one();
-    }
 
     @Override
     public List<PrivateMessage> searchMessagesBySessionIds(List<Long> sessionIds, String keyword, Integer limit) {
@@ -58,13 +53,5 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         save(message);
     }
 
-    @Override
-    public boolean hasUnreadMessage(Long sessionId, Long userId) {
-        return lambdaQuery()
-                .eq(PrivateMessage::getSessionId, sessionId)
-                .eq(PrivateMessage::getReceiverId, userId)
-                .eq(PrivateMessage::getIsRead, false)
-                .exists();
-    }
 
 }

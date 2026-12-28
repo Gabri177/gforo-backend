@@ -1,5 +1,8 @@
 package com.yugao.service.business.community;
 
+import com.yugao.service.business.anonymous.Anonymity;
+import com.yugao.enums.CommentEntityTypeEnum;
+import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.notification.Notification;
 import com.yugao.domain.post.DiscussPost;
@@ -34,6 +37,8 @@ public class ReplyNotifier {
     private final Quotes quotes;
     private final CommunityMapper mapper;
     private final NotificationService notificationService;
+    private final DiscussPostService discussPostService;
+    private final Anonymity anonymity;
 
     /** 收藏的人可能很多，放到后面慢慢发 */
     private final ExecutorService later = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(5000), task -> {
@@ -94,10 +99,12 @@ public class ReplyNotifier {
             return;
         // 反复改同一条，也不能超过这么多人
         int left = Mentions.MAX - (before == null ? 0 : mapper.countTold(from, type.getValue(), entityId));
+        // 匿名板块里不按拉黑来，少收到一条就等于说出了是谁
+        boolean hidden = anonymity.hides(type, entityId);
         for (Map.Entry<Long, NotificationTypeEnum> person : people.entrySet()) {
             if (left <= 0)
                 return;
-            if (mapper.hasBlocked(person.getKey(), from))
+            if (!hidden && mapper.hasBlocked(person.getKey(), from))
                 continue;
             left--;
             done.add(person.getKey());
@@ -107,8 +114,11 @@ public class ReplyNotifier {
 
     private void favorites(Comment comment, Set<Long> done) {
         // 先查要新发的，再合并旧的，不然刚发的会被多加一次
-        List<Long> fresh = mapper.favoriteUsersToNotify(comment.getPostId(), comment.getUserId(), done);
-        mapper.mergeFavoriteNotices(comment.getPostId(), comment.getId(), comment.getUserId(), done, new Date());
+        DiscussPost post = discussPostService.getDiscussPostById(comment.getPostId());
+        // 只追楼主更新的人，楼主盖了新楼才告诉，楼主在楼里回别人的不算
+        boolean byAuthor = post != null && comment.getUserId().equals(post.getUserId()) && comment.getEntityType() == CommentEntityTypeEnum.POST;
+        List<Long> fresh = mapper.favoriteUsersToNotify(comment.getPostId(), comment.getUserId(), done, byAuthor);
+        mapper.mergeFavoriteNotices(comment.getPostId(), comment.getId(), comment.getUserId(), done, new Date(), byAuthor);
         for (Long userId : fresh) {
             Notification not = build(comment.getUserId(), userId, NotificationTypeEnum.FAVORITE, EntityTypeEnum.COMMENT, comment.getId(), "1");
             notificationService.addNotification(not);

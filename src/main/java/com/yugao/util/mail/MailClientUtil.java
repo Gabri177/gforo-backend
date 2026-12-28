@@ -1,5 +1,10 @@
 package com.yugao.util.mail;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ExecutionException;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.service.business.system.MailSettingService;
@@ -23,6 +28,7 @@ public class MailClientUtil {
     private static final Logger logger = LoggerFactory.getLogger(MailClientUtil.class);
 
     private final MailSettingService mailSettingService;
+    private final ExecutorService postmen = postmen();
 
     public void sendMail(String to, String subject, String content) {
         try {
@@ -59,6 +65,25 @@ public class MailClientUtil {
         helper.setTo(to);
         helper.setSubject(subject);
         helper.setText(content, html);
-        sender.send(message);
+        deliver(() -> sender.send(message));
+    }
+
+    private static ExecutorService postmen() {
+        ThreadPoolExecutor few = new ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+                Thread.ofPlatform().name("mail-", 0).daemon().factory());
+        few.allowCoreThreadTimeOut(true);
+        return few;
+    }
+
+    /** 发信的库等对方回话时会一直占着线程。让虚拟线程去等，几封慢的就能让整个网站停住，所以单独用几个普通线程。 */
+    private void deliver(Runnable send) {
+        try {
+            postmen.submit(send).get();
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof RuntimeException failed ? failed : new IllegalStateException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }

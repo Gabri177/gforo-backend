@@ -61,4 +61,22 @@ public interface TopicMapper {
             "JOIN comment c ON c.id = u.entity_id AND c.status <> 0 JOIN discuss_post p ON p.id = c.post_id AND p.status <> 0 " +
             "JOIN board b ON b.id = p.board_id AND b.status = 1 WHERE t.name_key = #{key} ORDER BY c.create_time DESC, c.id DESC LIMIT #{offset}, #{size}")
     List<Comment> replies(@Param("key") String key, @Param("offset") long offset, @Param("size") int size);
+
+    // —— 关注话题
+    @Insert("INSERT IGNORE INTO topic_follow (user_id, topic_id) VALUES (#{me}, #{topic})")
+    int follow(@Param("me") Long me, @Param("topic") Long topic);
+
+    @Delete("DELETE FROM topic_follow WHERE user_id = #{me} AND topic_id = (SELECT id FROM topic WHERE name_key = #{key})")
+    int unfollow(@Param("me") Long me, @Param("key") String key);
+
+    @Select("SELECT EXISTS(SELECT 1 FROM topic_follow f JOIN topic t ON t.id = f.topic_id WHERE f.user_id = #{me} AND t.name_key = #{key})")
+    boolean follows(@Param("me") Long me, @Param("key") String key);
+
+    /** 我关注的话题，最近关注的在前 */
+    @Select("SELECT t.name, COALESCE(SUM(p.id IS NOT NULL AND u.entity_type = 1), 0) AS posts, COALESCE(SUM(p.id IS NOT NULL AND u.entity_type = 2), 0) AS replies " +
+            "FROM topic_follow f JOIN topic t ON t.id = f.topic_id LEFT JOIN topic_use u ON u.topic_id = t.id " +
+            "LEFT JOIN comment c ON u.entity_type = 2 AND c.id = u.entity_id AND c.status <> 0 " +
+            "LEFT JOIN (discuss_post p JOIN board b ON b.id = p.board_id AND b.status = 1) ON p.id = IF(u.entity_type = 1, u.entity_id, c.post_id) AND p.status <> 0 " +
+            "WHERE f.user_id = #{me} GROUP BY t.id, t.name, f.create_time ORDER BY f.create_time DESC, t.id DESC LIMIT 200")
+    List<TopicVO> followed(@Param("me") Long me);
 }

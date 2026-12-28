@@ -53,7 +53,6 @@ public class BoardServiceImpl implements BoardService {
     public void updateBoard(Board board) {
 
         int count = boardMapper.updateById(board);
-        System.out.println("Update count: " + count);
     }
 
     @Override

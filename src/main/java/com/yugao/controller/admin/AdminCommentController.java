@@ -1,5 +1,7 @@
 package com.yugao.controller.admin;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.result.ResultFormat;
 import com.yugao.service.business.admin.AdminCommentService;
 import lombok.RequiredArgsConstructor;
@@ -27,12 +29,12 @@ public class AdminCommentController {
     }
 
     // 删除评论
+    @Logged(AdminActionEnum.COMMENT_DELETE)
     @PreAuthorize("hasAnyAuthority('comment:delete:any', 'comment:delete:board')")
     @DeleteMapping("/delete/{commentId}")
     public ResponseEntity<ResultFormat> deleteComment(
             @PathVariable("commentId") Long commentId
     ){
-        System.out.println("deleteComment: " + commentId);
         return adminCommentService.deleteComment(commentId);
     }
 }

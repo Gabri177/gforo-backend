@@ -1,10 +1,9 @@
 package com.yugao.service.handler;
 
+import com.yugao.mapper.permission.UserPowerMapper;
 import com.yugao.domain.permission.RolePermission;
-import com.yugao.service.data.permission.PermissionService;
 import com.yugao.service.data.permission.RolePermissionService;
 import com.yugao.service.data.permission.RoleService;
-import com.yugao.service.data.permission.UserRoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -14,23 +13,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PermissionHandler {
 
-    private final UserRoleService userRoleService;
+    private final UserPowerMapper userPowerMapper;
     private final RolePermissionService rolePermissionService;
-    private final PermissionService permissionService;
-    private final RoleService roleService;
 
     public List<String> getPermissionCodesByUserId(Long userId) {
-
-        // 1. 获取用户的所有角色
-        List<Long> roleIds = userRoleService.getRoleIdsByUserId(userId);
-        if (roleIds.isEmpty()) return List.of();
-
-        // 2. 获取角色对应的所有权限id
-        List<Long> permissionIds = rolePermissionService.getPermissionIdsByRoleIds(roleIds);
-        if (permissionIds.isEmpty()) return List.of();
-
-        // 3. 获取所有有效权限的code
-        return permissionService.getCodesByIds(permissionIds);
+        return userPowerMapper.codes(userId);
     }
 
     public Boolean updateRolePermission(Long roleId, List<Long> permissionIds) {
@@ -48,8 +35,7 @@ public class PermissionHandler {
     }
 
     public Integer getUserRoleLevel(Long userId) {
-
-        List<Long> roleIds = userRoleService.getRoleIdsByUserId(userId);
-        return roleService.getLowestRoleLevelByIds(roleIds);
+        Integer level = userPowerMapper.level(userId);
+        return level == null ? RoleService.MEMBER_LEVEL : level; // 没有身份的人不能当成最大的
     }
 }

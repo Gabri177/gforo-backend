@@ -1,16 +1,13 @@
 package com.yugao.service.business.community;
 
+import com.yugao.service.data.board.BoardService;
 import com.yugao.converter.UserConverter;
-import com.yugao.domain.notification.Notification;
 import com.yugao.domain.post.DiscussPost;
-import com.yugao.enums.EntityTypeEnum;
-import com.yugao.enums.NotificationTypeEnum;
 import com.yugao.enums.ResultCodeEnum;
-import com.yugao.enums.StatusEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.service.builder.VOBuilder;
-import com.yugao.service.data.notification.NotificationService;
+import com.yugao.service.business.friend.FriendService;
 import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.validator.UserValidator;
@@ -34,12 +31,18 @@ public class SocialService {
     private final UserValidator userValidator;
     private final UserService userService;
     private final DiscussPostService discussPostService;
-    private final NotificationService notificationService;
     private final VOBuilder voBuilder;
+    private final BoardService boardService;
+    private final FriendService friendService;
 
     public record People(List<SimpleUserVO> users, long totalRows) {}
 
-    public record FollowState(boolean following, boolean blocked, long followingCount, long followerCount) {}
+    /**
+     * followsMe 是对方关注了我，两边都关注就是好友。friendsOnly 是对方只收好友的私信，我现在写不了。
+     * online 是 null 就是不知道，见 FriendService.online。
+     */
+    public record FollowState(boolean following, boolean blocked, long followingCount, long followerCount,
+                              boolean followsMe, boolean friendsOnly, Boolean online) {}
 
     /** 按给的顺序返回，注销了的跳过。 */
     private List<SimpleUserVO> load(List<Long> ids) {
@@ -80,8 +83,10 @@ public class SocialService {
 
     // —— 关注
     public FollowState state(Long me, Long other) {
-        return new FollowState(me != null && mapper.isFollowing(me, other), me != null && mapper.hasBlocked(me, other),
-                mapper.countFollowing(other), mapper.countFollowers(other));
+        boolean signedIn = me != null, following = signedIn && mapper.isFollowing(me, other), followsMe = signedIn && mapper.isFollowing(other, me);
+        return new FollowState(following, signedIn && mapper.hasBlocked(me, other), mapper.countFollowing(other), mapper.countFollowers(other),
+                followsMe, signedIn && !(following && followsMe) && !me.equals(other) && friendService.refuses(other, me),
+                following && followsMe ? friendService.online(me, other) : null);
     }
 
     @Transactional
@@ -93,17 +98,7 @@ public class SocialService {
             throw new BusinessException(ResultCodeEnum.BLOCKED_BY_ME);
         if (mapper.follow(me, other) == 0)
             return;
-        // 取消了又关注，不再通知一次
-        if (notificationService.get(me, other, me, EntityTypeEnum.NULL, NotificationTypeEnum.FOLLOW) != null)
-            return;
-        Notification not = new Notification();
-        not.setSenderId(me);
-        not.setTargetId(other);
-        not.setType(NotificationTypeEnum.FOLLOW);
-        not.setEntityType(EntityTypeEnum.NULL);
-        not.setEntityId(me);
-        not.setStatus(StatusEnum.NORMAL);
-        notificationService.addNotification(not);
+        friendService.followed(me, other);
     }
 
     public void unfollow(Long me, Long other) {
@@ -118,11 +113,33 @@ public class SocialService {
         return new People(load(mapper.followers(user, (page - 1) * size, size)), mapper.countFollowers(user));
     }
 
+    // —— 关注板块
+    public record BoardFollow(boolean following, long followers) {}
+
+    public List<Long> followedBoards(Long me) {
+        return mapper.followedBoards(me);
+    }
+
+    public BoardFollow boardState(Long me, Long boardId) {
+        return new BoardFollow(me != null && mapper.followedBoards(me).contains(boardId), mapper.countBoardFollowers(boardId));
+    }
+
+    public BoardFollow followBoard(Long me, Long boardId, boolean follow) {
+        if (follow) {
+            if (!boardService.isExistBoard(boardId))
+                throw new BusinessException(ResultCodeEnum.BOARD_NOT_FOUND);
+            mapper.followBoard(me, boardId);
+        } else {
+            mapper.unfollowBoard(me, boardId);
+        }
+        return new BoardFollow(follow, mapper.countBoardFollowers(boardId));
+    }
+
     // —— 收藏
-    public void favorite(Long me, Long postId) {
+    public void favorite(Long me, Long postId, boolean onlyAuthor) {
         if (discussPostService.getDiscussPostById(postId) == null)
             throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
-        mapper.favorite(me, postId);
+        mapper.favorite(me, postId, onlyAuthor);
     }
 
     public void unfavorite(Long me, Long postId) {
@@ -144,8 +161,8 @@ public class SocialService {
         return posts(mapper.favoriteIds(me, (page - 1) * size, size), mapper.countFavorites(me), page, size);
     }
 
-    /** 关注的人发的帖子。 */
-    public CurrentPageVO followedPosts(Long me, int page, int size) {
-        return posts(mapper.followedPostIds(me, (page - 1) * size, size), mapper.countFollowedPosts(me), page, size);
+    /** 关注的人发的，和关注的板块、话题里的帖子。onlyFriends 时只要好友发的。 */
+    public CurrentPageVO followedPosts(Long me, boolean onlyFriends, int page, int size) {
+        return posts(mapper.followedPostIds(me, onlyFriends, (page - 1) * size, size), mapper.countFollowedPosts(me, onlyFriends), page, size);
     }
 }

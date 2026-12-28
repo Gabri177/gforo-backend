@@ -14,5 +14,11 @@ public class UploadFileVO {
     private Integer width;
     private Integer height;
     private Integer downloads;
+    /** 压之前多大，没换过就是空的 */
+    private Long firstSize;
+    /** 还在压 */
+    private Boolean pending;
+    /** 视频的封面做好了 */
+    private Boolean poster;
     private Date createTime;
 }

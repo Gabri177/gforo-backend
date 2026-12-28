@@ -26,4 +26,7 @@ public interface NotificationBusinessService {
     ResponseEntity<ResultFormat> readNotification(Long id);
 
     ResponseEntity<ResultFormat> readAllNotification();
+
+    /** 程序代他标已读。有新连接的那几条不算，不然偷偷连上来的能把唯一的提醒藏起来。 */
+    void readAllForProgram();
 }

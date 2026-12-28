@@ -1,5 +1,13 @@
 package com.yugao.netty;
 
+import com.yugao.enums.ResultCodeEnum;
+import com.yugao.exception.BusinessException;
+import com.yugao.service.business.chat.PrivateMessages;
+import com.yugao.service.business.friend.FriendService;
+import com.yugao.service.data.chat.UserChatSessionService;
+import com.yugao.service.validator.UserValidator;
+import com.yugao.service.business.moderation.MuteService;
+import com.yugao.vo.moderation.MuteVO;
 import com.yugao.domain.chat.PrivateChatSession;
 import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.enums.WsMessageTypeEnum;
@@ -15,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,7 +44,11 @@ class ChatMessageDispatcherTest {
     private final CommunityMapper community = mock(CommunityMapper.class);
     private final Limits limits = mock(Limits.class);
     private final PrivateChatSessionService sessions = mock(PrivateChatSessionService.class);
-    private final ChatMessageDispatcher dispatcher = new ChatMessageDispatcher(ws, messages, notices, push, community, limits, sessions);
+    private final MuteService mutes = mock(MuteService.class);
+    private final FriendService friends = mock(FriendService.class);
+    private final PrivateMessages privateMessages = new PrivateMessages(messages, sessions, mock(UserChatSessionService.class), community, friends, mutes, limits,
+            mock(UserValidator.class), ws, notices, push);
+    private final ChatMessageDispatcher dispatcher = new ChatMessageDispatcher(ws, privateMessages);
 
     @BeforeEach
     void setUp() {
@@ -52,7 +66,8 @@ class ChatMessageDispatcherTest {
     void itIsSavedBeforeAnyoneIsTold() {
         dispatcher.dispatchChatMessage("7", HELLO);
         InOrder order = inOrder(messages, ws, notices, push);
-        order.verify(messages).sendMessage(argThat(row -> row.getSenderId() == 7 && row.getReceiverId() == 8 && row.getSessionId() == 5 && row.getContent().equals("你好")));
+        order.verify(messages).sendMessage(argThat(row -> row.getSenderId() == 7 && row.getReceiverId() == 8 && row.getSessionId() == 5 && row.getContent().equals("你好")
+                && row.getVia() == null));
         order.verify(ws).sendMsg("7", WsMessageTypeEnum.CHAT_SENT, "{\"ref\":\"r1\",\"messageId\":42,\"sessionId\":5}");
         order.verify(ws).sendMsg(eq("8"), eq(WsMessageTypeEnum.CHAT), argThat(text -> !text.toString().contains("r1")));
         order.verify(notices).changed(8L);
@@ -92,5 +107,52 @@ class ChatMessageDispatcherTest {
         verify(ws).sendMsg("7", WsMessageTypeEnum.CHAT_BLOCKED, null);
         verifyNoInteractions(messages);
         assertTrue(mockingDetails(ws).getInvocations().stream().allMatch(call -> call.getArgument(0).equals("7")));
+    }
+
+    @Test
+    void someoneWhoIsMutedIsToldUntilWhen() {
+        when(mutes.current(7L)).thenReturn(new MuteVO("2030-01-02T03:04:05Z", "刷屏"));
+        dispatcher.dispatchChatMessage("7", HELLO);
+        verify(ws).sendMsg("7", WsMessageTypeEnum.CHAT_MUTED, "{\"until\":\"2030-01-02T03:04:05Z\",\"reason\":\"刷屏\"}");
+        verifyNoMoreInteractions(ws);
+        verifyNoInteractions(messages, limits);
+    }
+
+    @Test
+    void someoneWhoOnlyHearsFromFriendsIsNotReached() {
+        when(friends.refuses(8L, 7L)).thenReturn(true);
+        dispatcher.dispatchChatMessage("7", HELLO);
+        verify(ws).sendMsg("7", WsMessageTypeEnum.CHAT_FRIENDS_ONLY, null);
+        verifyNoMoreInteractions(ws);
+        verifyNoInteractions(messages, limits);
+        // 新开一个聊天也不行，更不能占掉今天找新朋友的次数
+        when(sessions.getSession(7L, 8L)).thenReturn(null);
+        assertEquals(ResultCodeEnum.FRIENDS_ONLY, assertThrows(BusinessException.class, () -> privateMessages.open(7L, 8L)).getResultCode());
+        verifyNoInteractions(limits);
+    }
+
+    /** 从网页的连接发来的，不能自称是哪个令牌代发的 */
+    @Test
+    void theTagCannotBeForged() {
+        dispatcher.dispatchChatMessage("7", "{\"receiverId\":8,\"content\":\"你好\",\"via\":\"客服\"}");
+        verify(messages).sendMessage(argThat(row -> row.getVia() == null));
+    }
+
+    @Test
+    void friendsNeedNotWaitForAnAnswer() {
+        when(friends.areFriends(7L, 8L)).thenReturn(true);
+        when(limits.mayMessage(7L, 8L)).thenReturn(false);
+        dispatcher.dispatchChatMessage("7", HELLO);
+        verify(messages).sendMessage(any());
+        verify(ws, never()).sendMsg("7", WsMessageTypeEnum.CHAT_LIMIT, null);
+    }
+
+    @Test
+    void waitingForAnAnswerIsNotAFailure() {
+        when(limits.mayMessage(7L, 8L)).thenReturn(false);
+        dispatcher.dispatchChatMessage("7", HELLO);
+        verify(ws).sendMsg("7", WsMessageTypeEnum.CHAT_LIMIT, null);
+        verifyNoMoreInteractions(ws);
+        verifyNoInteractions(messages);
     }
 }

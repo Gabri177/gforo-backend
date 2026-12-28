@@ -1,5 +1,9 @@
 package com.yugao.service.data.post.impl;
 
+import java.time.Duration;
+import com.yugao.util.concurrent.Remembered;
+import java.util.Collection;
+import java.util.Date;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -9,7 +13,6 @@ import com.yugao.mapper.post.DiscussPostMapper;
 import com.yugao.service.data.post.DiscussPostService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -22,6 +25,7 @@ public class DiscussPostServiceImpl implements DiscussPostService {
 
     @Autowired
     private DiscussPostMapper discussPostMapper;
+    private final Remembered<List<Long>, Long> feedCount = new Remembered<>(Duration.ofSeconds(5));
 
     @Override
     public List<DiscussPost> getDiscussPosts(Long userId, Long boardId, int current, int limit, int orderMode) {
@@ -32,7 +36,7 @@ public class DiscussPostServiceImpl implements DiscussPostService {
         wrapper.orderByDesc(orderMode == 0, DiscussPost::getCreateTime, DiscussPost::getId); // DiscussPost::getType,
         wrapper.orderByDesc(orderMode == 2, DiscussPost::getLastReplyTime, DiscussPost::getId);
         wrapper.orderByDesc(orderMode == 1, DiscussPost::getType, DiscussPost::getScore, DiscussPost::getCreateTime);
-        Page<DiscussPost> page = new Page<>(current, limit);
+        Page<DiscussPost> page = new Page<>(current, limit, false);
         return discussPostMapper.selectPage(page, wrapper).getRecords();
     }
 
@@ -78,25 +82,10 @@ public class DiscussPostServiceImpl implements DiscussPostService {
     public Long countFeedPosts(List<Long> boardIds) {
         if (boardIds == null || boardIds.isEmpty())
             return 0L;
-        return discussPostMapper.selectCount(visibleInBoards(boardIds));
+        // 只用来算有几页，差几篇没关系；每次都数一遍，帖子多了会很慢
+        return feedCount.get(boardIds, () -> discussPostMapper.selectCount(visibleInBoards(boardIds)));
     }
 
-    @Override
-    public List<DiscussPost> searchDiscussPosts(String keyword, int current, int limit) {
-        if (!StringUtils.hasText(keyword)) {
-            return Collections.emptyList();
-        }
-
-        LambdaQueryWrapper<DiscussPost> wrapper = new LambdaQueryWrapper<>();
-        wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
-        wrapper.and(w -> w.like(DiscussPost::getTitle, keyword.trim())
-                .or()
-                .like(DiscussPost::getContent, keyword.trim()));
-        wrapper.orderByDesc(DiscussPost::getType, DiscussPost::getScore, DiscussPost::getCreateTime);
-
-        Page<DiscussPost> page = new Page<>(current, limit);
-        return discussPostMapper.selectPage(page, wrapper).getRecords();
-    }
 
 
     @Override
@@ -110,19 +99,6 @@ public class DiscussPostServiceImpl implements DiscussPostService {
         return discussPostMapper.selectCount(wrapper);
     }
 
-    @Override
-    public Long countSearchDiscussPosts(String keyword) {
-        if (!StringUtils.hasText(keyword)) {
-            return 0L;
-        }
-
-        LambdaQueryWrapper<DiscussPost> wrapper = new LambdaQueryWrapper<>();
-        wrapper.ne(DiscussPost::getStatus, StatusEnum.DELETED);
-        wrapper.and(w -> w.like(DiscussPost::getTitle, keyword.trim())
-                .or()
-                .like(DiscussPost::getContent, keyword.trim()));
-        return discussPostMapper.selectCount(wrapper);
-    }
 
     @Override
     public List<Long> getDiscussPostIdsByBoardId(Long boardId) {
@@ -181,12 +157,57 @@ public class DiscussPostServiceImpl implements DiscussPostService {
         return discussPostMapper.update(null, wrapper);
     }
 
+    private static LambdaQueryWrapper<DiscussPost> postsOf(Long userId, Collection<Long> without) {
+        return new LambdaQueryWrapper<DiscussPost>().ne(DiscussPost::getStatus, StatusEnum.DELETED).eq(DiscussPost::getUserId, userId)
+                .notIn(!without.isEmpty(), DiscussPost::getBoardId, without);
+    }
+
+    @Override
+    public List<DiscussPost> getPostsOf(Long userId, Collection<Long> without, int page, int size) {
+        return discussPostMapper.selectPage(new Page<>(page, size, false), postsOf(userId, without).orderByDesc(DiscussPost::getCreateTime, DiscussPost::getId)).getRecords();
+    }
+
+    @Override
+    public long countPostsOf(Long userId, Collection<Long> without) {
+        return discussPostMapper.selectCount(postsOf(userId, without));
+    }
+
+    @Override
+    public long countAllInBoard(Long boardId) {
+        return discussPostMapper.selectCount(new LambdaQueryWrapper<DiscussPost>().eq(DiscussPost::getBoardId, boardId));
+    }
+
     @Override
     public Boolean deleteDiscussPost(Long id) {
         LambdaUpdateWrapper<DiscussPost> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.eq(DiscussPost::getId, id)
+        wrapper.eq(DiscussPost::getId, id).ne(DiscussPost::getStatus, StatusEnum.DELETED)
                 .set(DiscussPost::getStatus, StatusEnum.DELETED);
         return discussPostMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public boolean deleteByAdmin(Long id, Long adminId) {
+        LambdaUpdateWrapper<DiscussPost> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(DiscussPost::getId, id).ne(DiscussPost::getStatus, StatusEnum.DELETED)
+                .set(DiscussPost::getStatus, StatusEnum.DELETED)
+                .set(DiscussPost::getDeleteTime, new Date()).set(DiscussPost::getDeleteBy, adminId);
+        return discussPostMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public boolean restore(Long id) {
+        LambdaUpdateWrapper<DiscussPost> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(DiscussPost::getId, id).isNotNull(DiscussPost::getDeleteTime)
+                .set(DiscussPost::getStatus, StatusEnum.NORMAL)
+                .set(DiscussPost::getDeleteTime, null).set(DiscussPost::getDeleteBy, null);
+        return discussPostMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public void setLocked(Long id, boolean locked) {
+        LambdaUpdateWrapper<DiscussPost> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(DiscussPost::getId, id).set(DiscussPost::getLocked, locked);
+        discussPostMapper.update(null, wrapper);
     }
 
     @Override

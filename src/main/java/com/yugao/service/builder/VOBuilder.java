@@ -1,5 +1,11 @@
 package com.yugao.service.builder;
 
+import java.time.Duration;
+import com.yugao.util.concurrent.Remembered;
+import com.yugao.mapper.board.BoardMapper;
+import com.yugao.vo.post.PlayVO;
+import com.yugao.service.business.play.Plays;
+import com.yugao.service.business.anonymous.Anonymity;
 import com.yugao.mapper.post.PollMapper;
 import com.yugao.domain.comment.Comment;
 import com.yugao.converter.CommentConverter;
@@ -56,46 +62,33 @@ public class VOBuilder {
     private final UserService userService;
     private final NotificationReadService notificationReadService;
     private final PollMapper pollMapper;
+    private final BoardMapper boardMapper;
+    /** 要把所有帖子和回复数一遍，帖子多了很慢；数字晚几秒没关系 */
+    private final Remembered<String, List<BoardMapper.Totals>> boardTotals = new Remembered<>(Duration.ofSeconds(5));
+    private final Anonymity anonymity;
+    private final Plays plays;
 
 
-    public BoardInfosItemVO buildBoardInfosItemVO(Board board) {
-
-        BoardInfosItemVO boardInfosItemVO = new BoardInfosItemVO();
-        BeanUtils.copyProperties(board, boardInfosItemVO);
-        boardInfosItemVO.setPostCount(discussPostService.getDiscussPostRows(0L, board.getId()));
-        List<Long> postIds = discussPostService.getDiscussPostIdsByBoardId(board.getId());
-        Long commentCount = commentService.getCommentCountByPostIds(postIds);
-        boardInfosItemVO.setCommentCount(commentCount);
-        DiscussPost discussPost = discussPostService.getLatestDiscussPostByBoardId(board.getId());
-        if (discussPost != null){
-            CurrentPageItemVO currentPageItemVO = buildCurrentPageItemVO(discussPost);
-            boardInfosItemVO.setLatestPost(currentPageItemVO);
-        }
-
-        return boardInfosItemVO;
+    /** 每个板块有多少帖子和回复、最新的一帖。不管多少个板块都只查这几次。 */
+    public List<BoardInfosItemVO> buildBoardInfosItemVOs(List<Board> boards) {
+        Map<Long, BoardMapper.Totals> totals = boardTotals.get("all", boardMapper::totals).stream().collect(Collectors.toMap(BoardMapper.Totals::boardId, Function.identity()));
+        Map<Long, CurrentPageItemVO> latest = buildCurrentPageItemVOList(discussPostService.getDiscussPostsByIds(
+                boards.stream().map(board -> totals.get(board.getId())).filter(Objects::nonNull).map(BoardMapper.Totals::latest).toList()))
+                .stream().collect(Collectors.toMap(item -> item.getDiscussPosts().getId(), Function.identity()));
+        return boards.stream().map(board -> {
+            BoardInfosItemVO item = new BoardInfosItemVO();
+            BeanUtils.copyProperties(board, item);
+            BoardMapper.Totals total = totals.get(board.getId());
+            item.setPostCount(total == null ? 0 : total.posts());
+            item.setCommentCount(total == null ? 0 : total.replies());
+            item.setLatestPost(total == null ? null : latest.get(total.latest()));
+            return item;
+        }).toList();
     }
 
     public CurrentPageItemVO buildCurrentPageItemVO(DiscussPost post) {
 
-        CurrentPageItemVO currentPageItemVO = new CurrentPageItemVO();
-        SimpleDiscussPostVO simpleDiscussPostVO = new SimpleDiscussPostVO();
-        BeanUtils.copyProperties(post, simpleDiscussPostVO);
-        currentPageItemVO.setDiscussPosts(simpleDiscussPostVO);
-
-        //111111111111111111111
-        User user = userHandler.getUser(post.getUserId());
-        SimpleUserVO userInfoVO = UserConverter.toSimpleVO(user);
-        currentPageItemVO.setUser(userInfoVO);
-        //System.out.println("用户简单信息: " + userInfoVO);
-
-        Long postCommentCount = commentService.getCommentCountByPostId(post.getId());
-        //System.out.println("查找 (" + post.getTitle() + ") postId为: " + post.getId() + " 的评论数量: " + postCommentCount);
-        currentPageItemVO.setCommentCount(postCommentCount);
-
-        currentPageItemVO.setLikeCount(likeService.countLikePost(post.getId()));
-        // 还没有封装点赞数量
-
-        return currentPageItemVO;
+        return buildCurrentPageItemVOList(List.of(post)).get(0);
     }
 
     // 列表页使用：作者、评论数、点赞数都只查一次，避免逐条查询
@@ -113,17 +106,21 @@ public class VOBuilder {
         Map<Long, Long> commentCounts = commentService.countCommentsGroupByPostId(postIds);
         Map<Long, Integer> likeCounts = likeService.countLikePosts(postIds);
         Set<Long> polls = pollMapper.having(postIds);
+        Anonymity.Masks masks = anonymity.of(posts);
+        Map<Long, PlayVO> playCards = plays.cards(posts);
 
         List<CurrentPageItemVO> res = new ArrayList<>(posts.size());
         for (DiscussPost post : posts) {
             CurrentPageItemVO item = new CurrentPageItemVO();
             item.setDiscussPosts(DiscussPostConverter.toSimpleDiscussPostVO(post));
-            item.setUser(UserConverter.toSimpleVO(userMap.get(post.getUserId())));
+            item.getDiscussPosts().setVia(masks.via(post.getId(), post.getVia()));
+            item.setUser(masks.show(post.getId(), post.getUserId(), userMap.get(post.getUserId())));
             item.setCommentCount(commentCounts.getOrDefault(post.getId(), 0L));
             item.setLikeCount(likeCounts.getOrDefault(post.getId(), 0));
             item.setLastReplyUser(post.getLastReplyUserId() == null || !userMap.containsKey(post.getLastReplyUserId())
-                    ? null : UserConverter.toSimpleVO(userMap.get(post.getLastReplyUserId())));
+                    ? null : masks.show(post.getId(), post.getLastReplyUserId(), userMap.get(post.getLastReplyUserId())));
             item.setPoll(polls.contains(post.getId()));
+            item.setPlay(playCards.get(post.getId()));
             res.add(item);
         }
         return res;
@@ -166,7 +163,6 @@ public class VOBuilder {
                 .stream()
                 .map(NotificationRead::getNotificationId)
                 .toList();
-//        System.out.println("已读的通知列表为" + readIds);
         // 获取作者信息
         List<Long> authorIds = res.stream()
                 .map(UserNotificationVO::getSenderId)
@@ -178,7 +174,6 @@ public class VOBuilder {
                 .collect(Collectors.toMap(SimpleUserVO::getId, Function.identity()));
         // 获取实体信息
         // 获取实体类型是comment的commentId的list
-//        System.out.println("组装实体类型是comment的commentId的list");
         Map<Long, SimpleCommentVO> commentMap = commentService.findCommentsByIds(
                         res.stream()
                                 .filter(notification -> notification.getEntityType() == EntityTypeEnum.COMMENT)
@@ -205,13 +200,17 @@ public class VOBuilder {
         Set<Long> allPostIds = Stream.concat(postIdsFromNotification.stream(), postIdsFromComments.stream())
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-//        System.out.println("组装实体类型是post的postId的list");
-        Map<Long, SimpleDiscussPostVO> postMap = discussPostService.getDiscussPostsByIds(new ArrayList<>(allPostIds))
+        List<DiscussPost> postsInvolved = discussPostService.getDiscussPostsByIds(new ArrayList<>(allPostIds));
+        // 帖子或回复删掉以后，也不能因此露出是谁
+        Map<Long, Long> postOfComment = commentService.postIdsOf(res.stream()
+                .filter(notification -> notification.getEntityType() == EntityTypeEnum.COMMENT)
+                .map(UserNotificationVO::getEntityId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        Anonymity.Masks masks = anonymity.ofIds(Stream.concat(postIdsFromNotification.stream(), postOfComment.values().stream()).toList());
+        Map<Long, SimpleDiscussPostVO> postMap = postsInvolved
                 .stream()
                 .map(DiscussPostConverter::toSimpleDiscussPostVO)
                 .collect(Collectors.toMap(SimpleDiscussPostVO::getId, Function.identity()));
         // 装配已读以及作者信息
-//        System.out.println("装配已读以及作者信息");
         res.forEach(notification -> {
             notification.setIsRead(readIds.contains(notification.getId()));
             notification.setAuthor(authorMap.get(notification.getSenderId()));
@@ -225,6 +224,13 @@ public class VOBuilder {
                 );
             } else if (notification.getEntityType() == EntityTypeEnum.POST) {
                 notification.setPost(postMap.get(notification.getEntityId()));
+            }
+            // 匿名板块里的事，收到通知的人也不能知道是谁
+            boolean onComment = notification.getEntityType() == EntityTypeEnum.COMMENT;
+            Long about = onComment ? postOfComment.get(notification.getEntityId()) : notification.getEntityId();
+            if ((onComment || notification.getEntityType() == EntityTypeEnum.POST) && masks.hides(about)) {
+                notification.setAuthor(masks.alias(about, notification.getSenderId()));
+                notification.setSenderId(null);
             }
         });
         return res;
@@ -278,6 +284,8 @@ public class VOBuilder {
                 .map(UserConverter::toSimpleVO)
                 .collect(Collectors.toMap(SimpleUserVO::getId, Function.identity()));
 
+        Map<Long, Long> postOfComment = commentService.postIdsOf(commentIds);
+        Anonymity.Masks masks = anonymity.ofIds(Stream.concat(postIds.stream(), postOfComment.values().stream()).toList());
         // 构建举报信息列表
         return reports.stream()
                 .map(report -> {
@@ -304,6 +312,10 @@ public class VOBuilder {
             } else {
                 reportInfoVO.setPost(postMap.get(report.getTargetId()));
             }
+            // 帖子删掉以后也照样遮着，真要看是谁，走 /admin/reveal
+            Long about = report.getTargetType() == EntityTypeEnum.COMMENT ? postOfComment.get(report.getTargetId()) : report.getTargetId();
+            if (masks.hides(about))
+                reportInfoVO.setAuthor(masks.alias(about, authors.get(report.getTargetId())));
             reportInfoVO.setCreateTime(report.getCreateTime());
             return reportInfoVO;
         })

@@ -13,28 +13,24 @@ public class UserHandler {
 
     private final RedisService redisService;
     private final UserService userService;
+    private static final long KEEP_MINUTES = 3;
 
+    /** 最多晚 3 分钟：到时间就重新读，不会因为一直有人看就一直是旧的。 */
     public User getUser(Long userId){
         String key = RedisKeyConstants.buildUserCacheKey(userId);
-        User obj;
-        if (!redisService.hasKey(key)){
-            obj = userService.getUserById(userId);
-            if (obj == null)
-                return null;
-            // 这里通过配置项进行配置
-            // 无论是从数据库得到的 还是从redis得到的 都是需要放入redis的 要么放入 要么刷新过期时间
-            redisService.setObjectTemmporarilyByMinutes(key, obj, 3);
-            return obj;
-        }
-        obj = redisService.getObject(key, User.class);
-        redisService.setObjectTemmporarilyByMinutes(key, obj, 3);
-        return obj;
+        String cached = redisService.get(key);
+        if (cached != null)
+            return redisService.parse(cached, User.class);
+        User user = userService.getUserById(userId);
+        if (user != null)
+            redisService.setObjectTemmporarilyByMinutes(key, user, KEEP_MINUTES);
+        return user;
     }
 
     public void updateUserCache(Long userId){
         User user = userService.getUserById(userId);
         String key = RedisKeyConstants.buildUserCacheKey(userId);
-        redisService.setObjectTemmporarilyByMinutes(key, user, 3);
+        redisService.setObjectTemmporarilyByMinutes(key, user, KEEP_MINUTES);
     }
 
     public void deleteUserCache(Long userId){

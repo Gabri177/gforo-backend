@@ -1,5 +1,6 @@
 package com.yugao.service.business.title;
 
+import com.yugao.service.business.title.badge.AutoBadges;
 import com.yugao.domain.title.Title;
 import com.yugao.domain.user.User;
 import com.yugao.enums.EntityTypeEnum;
@@ -40,6 +41,7 @@ class TitleBusinessServiceTest {
     @Mock EventHandler eventHandler;
     @Mock UserValidator userValidator;
     @Mock NotificationService notificationService;
+    @Mock AutoBadges autoBadges;
     @InjectMocks TitleBusinessServiceImpl service;
 
     @BeforeEach

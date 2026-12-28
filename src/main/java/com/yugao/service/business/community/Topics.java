@@ -25,7 +25,7 @@ public final class Topics {
     private static final Pattern COLOR = Pattern.compile("(?i)(?=.*\\d|(.)\\1+$)(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})");
     private static final Set<String> CODE_WORDS = Set.of("include", "define", "undef", "ifdef", "ifndef", "endif", "pragma");
     /** 链接、图片和网址里的井号是地址的一部分 */
-    private static final Pattern ADDRESS = Pattern.compile("!?\\[[^]\\n]*]\\([^)\\n]*\\)|(?i:https?://|www\\.)[^\\s<>]+");
+    private static final Pattern ADDRESS = Pattern.compile("!?\\[[^]\\n]{0,400}+]\\([^)\\n]{0,2000}+\\)|(?i:https?://|www\\.)[^\\s<>]+");
 
     private Topics() {
     }

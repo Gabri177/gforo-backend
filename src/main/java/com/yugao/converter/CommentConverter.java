@@ -1,5 +1,6 @@
 package com.yugao.converter;
 
+import com.yugao.util.security.SecurityUtils;
 import com.yugao.domain.comment.Comment;
 import com.yugao.dto.comment.CommentToCommentDTO;
 import com.yugao.dto.comment.CommentToPostDTO;
@@ -22,6 +23,7 @@ public class CommentConverter {
         comment.setContent(dto.getContent());
         comment.setStatus(StatusEnum.NORMAL);
         comment.setCreateTime(new Date());
+        comment.setVia(SecurityUtils.getTokenName());
         comment.setPostId(dto.getEntityId());
         return comment;
     }
@@ -31,10 +33,11 @@ public class CommentConverter {
         comment.setUserId(userId);
         comment.setEntityType(dto.getEntityType());
         comment.setEntityId(dto.getEntityId());
-        comment.setTargetId(dto.getTargetId());
+        comment.setTargetId(0L);
         comment.setContent(dto.getContent());
         comment.setStatus(StatusEnum.NORMAL);
         comment.setCreateTime(new Date());
+        comment.setVia(SecurityUtils.getTokenName());
         comment.setPostId(dto.getPostId());
         return comment;
     }
@@ -57,6 +60,7 @@ public class CommentConverter {
         vo.setContent(comment.getContent());
         vo.setCreateTime(comment.getCreateTime());
         vo.setPostId(comment.getPostId());
+        vo.setQuote(comment.getQuote());
         vo.setTargetUserInfo(targetUserInfo);
         vo.setAuthor(author);
         vo.setLikeCount(likeCount);

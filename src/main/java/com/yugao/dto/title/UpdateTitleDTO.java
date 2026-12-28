@@ -34,9 +34,4 @@ public class UpdateTitleDTO {
     /** 动效的名字，空字符串就是由前端按图案配。不填就是不改 */
     @Pattern(regexp = "[a-z]{0,20}", message = "Effect is invalid")
     private String effect;
-
-    /** 有了它，单个文件最大能传多少 MB，0 就是不加。不填就是不改 */
-    @Min(value = 0, message = "File size is out of range")
-    @Max(value = 10_240, message = "File size is out of range")
-    private Integer fileMb;
 }

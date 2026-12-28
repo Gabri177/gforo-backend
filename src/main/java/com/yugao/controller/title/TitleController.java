@@ -1,5 +1,10 @@
 package com.yugao.controller.title;
 
+import com.yugao.util.security.SecurityUtils;
+import com.yugao.result.ResultResponse;
+import com.yugao.service.business.title.badge.AutoBadges;
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.title.AddTitleDTO;
 import com.yugao.dto.title.UpdateTitleDTO;
 import com.yugao.result.ResultFormat;
@@ -16,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 public class TitleController {
 
     private final TitleBusinessService titleBusinessService;
+    private final AutoBadges autoBadges;
 
     @PreAuthorize("hasAnyAuthority('title:list:own')")
     @GetMapping("/my")
@@ -38,6 +44,12 @@ public class TitleController {
             @PathVariable Long userId) {
 
         return titleBusinessService.getUserTitleList(userId);
+    }
+
+    /** 还没得到的自动徽章，和现在做到多少 */
+    @GetMapping("/goals")
+    public ResponseEntity<ResultFormat> goals() {
+        return ResultResponse.success(autoBadges.goals(SecurityUtils.mustGetLoginUserId()));
     }
 
     @GetMapping("/exp-levels")
@@ -74,6 +86,7 @@ public class TitleController {
         return titleBusinessService.getTitlePeople(titleId, keyword, Math.max(1, currentPage), Math.max(1, Math.min(pageSize, 50)));
     }
 
+    @Logged(AdminActionEnum.TITLE_UPDATE)
     @PreAuthorize("hasAnyAuthority('title:update:any')")
     @PutMapping("/update")
     public ResponseEntity<ResultFormat> updateTitle(
@@ -83,6 +96,7 @@ public class TitleController {
         return titleBusinessService.updateTitle(dto);
     }
 
+    @Logged(AdminActionEnum.TITLE_DELETE)
     @PreAuthorize("hasAnyAuthority('title:delete:any')")
     @DeleteMapping("/{titleId}")
     public ResponseEntity<ResultFormat> deleteTitle(
@@ -91,6 +105,7 @@ public class TitleController {
         return titleBusinessService.deleteTitle(titleId);
     }
 
+    @Logged(AdminActionEnum.TITLE_GRANT)
     @PreAuthorize("hasAnyAuthority('title:grant:any')")
     @PutMapping("/grant/{userId}/{titleId}")
     public ResponseEntity<ResultFormat> grantTitle(
@@ -101,6 +116,7 @@ public class TitleController {
     }
 
     /** 收回，不通知对方 */
+    @Logged(AdminActionEnum.TITLE_REVOKE)
     @PreAuthorize("hasAnyAuthority('title:grant:any')")
     @DeleteMapping("/grant/{userId}/{titleId}")
     public ResponseEntity<ResultFormat> revokeTitle(
@@ -110,6 +126,7 @@ public class TitleController {
         return titleBusinessService.revokeTitle(userId, titleId);
     }
 
+    @Logged(AdminActionEnum.TITLE_ADD)
     @PreAuthorize("hasAnyAuthority('title:add:any')")
     @PostMapping("/add")
     public ResponseEntity<ResultFormat> addTitle(

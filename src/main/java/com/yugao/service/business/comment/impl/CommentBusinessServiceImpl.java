@@ -1,5 +1,14 @@
 package com.yugao.service.business.comment.impl;
 
+import com.yugao.util.content.QuoteCheck;
+import com.yugao.domain.post.DiscussPost;
+import com.yugao.enums.TitleConditionTypeEnum;
+import com.yugao.service.business.egg.FloorEggs;
+import com.yugao.service.business.title.badge.AutoBadges;
+import com.yugao.service.business.watching.Watching;
+import com.yugao.service.business.play.Plays;
+import com.yugao.service.business.anonymous.Anonymity;
+import com.yugao.service.business.moderation.MuteService;
 import java.util.Comparator;
 import com.yugao.enums.CommentEntityTypeEnum;
 import com.yugao.service.business.community.ReplyNotifier;
@@ -43,9 +52,15 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
     private final BrickReward brickReward;
     private final DiscussPostService discussPostService;
     private final ContentGuard contentGuard;
+    private final MuteService muteService;
     private final Limits limits;
     private final ReplyNotifier replyNotifier;
     private final TopicService topicService;
+    private final Anonymity anonymity;
+    private final Plays plays;
+    private final AutoBadges autoBadges;
+    private final FloorEggs floorEggs;
+    private final Watching watching;
 
     @Override
     public ResponseEntity<ResultFormat> addCommentToPost(CommentToPostDTO commentToPostDTO) {
@@ -60,22 +75,48 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
 
         Comment newComment = CommentConverter.toCommentDTOtoComment(commentToCommentDTO, SecurityUtils.mustGetLoginUserId());
         commentValidator.check(newComment);
-        // 属于哪个帖子、该通知谁，都按数据库里的来，不听请求里写的
+        // 属于哪个帖子、在回谁、该通知谁，都按数据库里的来，不听请求里写的。
+        // 让人自己填在回谁，就能拿一个个人名去试，从代号看出匿名板块里是谁写的
+        if (commentToCommentDTO.getReplyToId() != null)
+            newComment.setTargetId(repliedTo(commentToCommentDTO.getReplyToId(), newComment));
         Long to = newComment.getTargetId();
         if (newComment.getEntityType() == CommentEntityTypeEnum.POST_COMMENT_FLOOR) {
             Comment floor = commentService.findCommentById(newComment.getEntityId());
             newComment.setPostId(floor.getPostId());
-            to = to == null || to == 0 ? floor.getUserId() : to;
+            to = to == 0 ? floor.getUserId() : to;
         } else {
             newComment.setPostId(newComment.getEntityId());
-            to = to == null || to == 0 ? discussPostService.getDiscussPostById(newComment.getEntityId()).getUserId() : to;
+            to = to == 0 ? discussPostService.getDiscussPostById(newComment.getEntityId()).getUserId() : to;
         }
+        newComment.setQuote(quoted(commentToCommentDTO.getQuote(), newComment));
         return add(newComment, to);
+    }
+
+    /** 在回同一层楼里的哪一条，换成是谁写的。匿名板块里前端不知道对方是谁，只能说是哪一条。 */
+    private Long repliedTo(Long replyId, Comment reply) {
+        Comment target = commentService.findCommentById(replyId);
+        if (target == null || target.getStatus() == StatusEnum.DELETED || target.getEntityType() != reply.getEntityType() || !target.getEntityId().equals(reply.getEntityId()))
+            throw new BusinessException(ResultCodeEnum.COMMENT_TARGET_NOT_FOUND);
+        return target.getUserId();
+    }
+
+    /** 段评引的那一句，要真的在原文里，不能替别人编话。 */
+    private String quoted(String quote, Comment reply) {
+        if (quote == null || quote.isBlank())
+            return null;
+        String source = reply.getEntityType() == CommentEntityTypeEnum.POST_COMMENT_FLOOR
+                ? commentService.findCommentById(reply.getEntityId()).getContent() : discussPostService.getDiscussPostById(reply.getEntityId()).getContent();
+        if (!QuoteCheck.in(source, quote))
+            throw new BusinessException(ResultCodeEnum.QUOTE_NOT_FOUND);
+        return quote.strip();
     }
 
     private ResponseEntity<ResultFormat> add(Comment comment, Long to) {
         String where = comment.getEntityType() + ":" + comment.getEntityId() + ":" + comment.getTargetId();
+        muteService.check(comment.getUserId());
         contentGuard.words(comment.getContent());
+        DiscussPost post = discussPostService.getDiscussPostById(comment.getPostId());
+        plays.checkReply(post, comment.getUserId());
         limits.reply(comment.getUserId(), where, comment.getContent());
         try {
             commentService.addComment(comment);
@@ -83,14 +124,19 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
             limits.forgetReply(comment.getUserId(), where, comment.getContent());
             throw e;
         }
+        anonymity.join(comment.getPostId(), comment.getUserId());
         topicService.saved(comment);
         brickReward.replied(comment);
+        autoBadges.check(comment.getUserId(), TitleConditionTypeEnum.COMMENT_COUNT);
+        floorEggs.replied(comment);
+        plays.replied(post, comment);
+        watching.replied(comment);
         // 发送经验变动事件
         eventHandler.handleExpChange(comment.getUserId(), EntityTypeEnum.COMMENT, comment.getId(), 1);
         // 通知被回复的人，再通知被 @ 的人和收藏了帖子的人
         eventHandler.notifyComment(to, comment);
         replyNotifier.replied(comment, to);
-        return ResultResponse.success(null);
+        return ResultResponse.success(comment.getId());
     }
 
     @Override
@@ -102,7 +148,8 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
             throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
         if (!comment.getUserId().equals(currentUserId))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
-        commentService.deleteComment(commentId);
+        if (!commentService.deleteComment(commentId))
+            throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
         brickReward.commentDeleted(commentId);
 
         // 发送经验变动事件
@@ -115,14 +162,15 @@ public class CommentBusinessServiceImpl implements CommentBusinessService {
 
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
         Comment comment = commentService.findCommentById(commonContentDTO.getId());
-        if (comment == null)
+        if (comment == null || comment.getStatus() == StatusEnum.DELETED)
             throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
         if (!comment.getUserId().equals(currentUserId))
             throw new BusinessException(ResultCodeEnum.USER_NOT_AUTHORIZED);
+        muteService.check(currentUserId);
         contentGuard.words(commonContentDTO.getContent());
         String before = comment.getContent();
         comment.setContent(commonContentDTO.getContent());
-        commentService.updateComment(comment);
+        commentService.updateContent(comment.getId(), comment.getContent());
         topicService.saved(comment);
         replyNotifier.edited(before, comment.getContent(), currentUserId, EntityTypeEnum.COMMENT, comment.getId());
         return ResultResponse.success(null);

@@ -1,5 +1,7 @@
 package com.yugao.controller.admin;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.notification.AdminAddNotificationDTO;
 import com.yugao.dto.notification.AdminUpdateNotificationDTO;
 import com.yugao.result.ResultFormat;
@@ -28,6 +30,7 @@ public class AdminNotificationController {
         return notificationBusinessService.getNotification(currentPage, pageSize, isAsc);
     }
 
+    @Logged(AdminActionEnum.BROADCAST_SEND)
     @PostMapping
     @PreAuthorize("hasAnyAuthority('sys-notification:publish:any')")
     public ResponseEntity<ResultFormat> publishNotification(
@@ -37,6 +40,7 @@ public class AdminNotificationController {
         return notificationBusinessService.publishNotification(dto);
     }
 
+    @Logged(AdminActionEnum.BROADCAST_UPDATE)
     @PutMapping
     @PreAuthorize("hasAnyAuthority('sys-notification:modify:any')")
     public ResponseEntity<ResultFormat> modifyNotification(
@@ -46,6 +50,7 @@ public class AdminNotificationController {
         return notificationBusinessService.modifyNotification(dto);
     }
 
+    @Logged(AdminActionEnum.BROADCAST_DELETE)
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('sys-notification:delete:any')")
     public ResponseEntity<ResultFormat> deleteNotification(

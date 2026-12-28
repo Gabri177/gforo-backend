@@ -1,7 +1,10 @@
 package com.yugao.service.business.title.impl;
 
+import com.yugao.service.business.title.badge.AutoBadges;
+import com.yugao.service.business.moderation.AdminNote;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.converter.TitleConverter;
+import com.yugao.domain.file.UploadSize;
 import com.yugao.domain.title.UserExpLog;
 import com.yugao.domain.title.Title;
 import com.yugao.domain.user.User;
@@ -14,6 +17,7 @@ import com.yugao.exception.BusinessException;
 import com.yugao.mapper.title.UserTitleMapper;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
+import com.yugao.service.business.file.UploadSettings;
 import com.yugao.service.business.title.TitleBusinessService;
 import com.yugao.service.data.notification.NotificationService;
 import com.yugao.service.data.title.*;
@@ -21,8 +25,10 @@ import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.util.security.SecurityUtils;
+import com.yugao.vo.title.ManagedTitleVO;
 import com.yugao.vo.title.TitlePeoplePageVO;
 import com.yugao.vo.title.TitlePersonVO;
+import com.yugao.vo.title.TitleVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -31,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -48,6 +55,8 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
     private final EventHandler eventHandler;
     private final UserValidator userValidator;
     private final NotificationService notificationService;
+    private final AutoBadges autoBadges;
+    private final UploadSettings uploadSettings;
 
     @Override
     public void addExp(Long userId, int value, String reason, EntityTypeEnum relatedType, Long relatedId) {
@@ -81,33 +90,40 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
         if (userId == null)
             userId = SecurityUtils.mustGetLoginUserId();
         userValidator.validateUserIdExists(userId);
-        return ResultResponse.success(titleService.getTitlesByIds(userTitleService.getTitleIdsByUserId(userId))
-                .stream()
-                .map(TitleConverter::toTitleVO)
-                .toList());
+        return ResultResponse.success(show(titleService.getTitlesByIds(userTitleService.getTitleIdsByUserId(userId))));
     }
 
     @Override
     public ResponseEntity<ResultFormat> getTitleListWithoutExp() {
 
-        List<Title> res = titleService.getAllTitlesExceptExp();
-        return ResultResponse.success(res.stream().map(TitleConverter::toTitleVO).toList());
+        return ResultResponse.success(show(titleService.getAllTitlesExceptExp()));
     }
 
     @Override
     public ResponseEntity<ResultFormat> getExpTitleList() {
 
-        return ResultResponse.success(
-                titleService.getAllExpTitles().stream()
-                        .map(TitleConverter::toTitleVO)
-                        .toList()
-        );
+        return ResultResponse.success(show(titleService.getAllExpTitles()));
     }
 
     @Override
     public ResponseEntity<ResultFormat> getAllTitles() {
 
-        return ResultResponse.success(titleService.getAllWithHolders());
+        List<ManagedTitleVO> titles = titleService.getAllWithHolders();
+        Map<Long, UploadSize> levels = uploadSettings.byLevel();
+        for (ManagedTitleVO title : titles) {
+            UploadSize size = levels.get(title.getId());
+            if (size == null)
+                continue;
+            title.setImageMb(size.imageMb());
+            title.setFileMb(size.fileMb());
+            title.setSpaceMb(size.spaceMb());
+        }
+        return ResultResponse.success(titles);
+    }
+
+    private List<TitleVO> show(List<Title> titles) {
+        Map<Long, UploadSize> levels = uploadSettings.byLevel();
+        return titles.stream().map(title -> TitleConverter.toTitleVO(title, levels.getOrDefault(title.getId(), title.uploadSize()))).toList();
     }
 
     @Override
@@ -143,18 +159,19 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
         // 没填的是 null，更新时会跳过
         title.setIconUrl(dto.getIconUrl());
         title.setEffect(dto.getEffect());
-        title.setFileMb(dto.getFileMb());
 
         Integer exp = dto.getConditionValue();
         boolean moved = exp != null && !exp.equals(title.getConditionValue());
         if (moved) {
-            // 最低一级是刚注册的人用的，一定是 0；管理员发的称号没有经验要求
-            if (!isLevel(title) || title.getConditionValue() == 0 || exp == 0)
+            // 最低一级是刚注册的人用的，一定是 0；管理员发的称号没有要求可以改
+            if (!isLevel(title) && !isAutomatic(title) || title.getConditionValue() == 0 || exp == 0)
                 throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
-            checkLevelFree(exp);
+            if (isLevel(title))
+                checkLevelFree(exp);
             title.setConditionValue(exp);
         }
         titleService.updateTitle(title);
+        AdminNote.about(name);
         // 要求提高了，已经得到的人不收回
         if (moved)
             giveToQualified(title);
@@ -171,6 +188,7 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
         userTitleService.deleteUserTitleByTitleId(titleId);
         userTitleMapper.takeOff(titleId, null);
         titleService.delete(titleId);
+        AdminNote.about(title.getName());
         return ResultResponse.success(null);
     }
 
@@ -179,12 +197,15 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
     public ResponseEntity<ResultFormat> grantTitle(Long userId, Long titleId) {
 
         Title title = mustGet(titleId);
-        // 等级称号看经验，不能直接发
-        if (isLevel(title))
+        // 等级看经验，自动徽章看做到多少，都不能直接发
+        if (isLevel(title) || isAutomatic(title))
             throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
-        userValidator.validateUserIdExists(userId);
-        if (userTitleMapper.grant(userId, titleId, LocalDateTime.now()) == 0)
+        AdminNote.about(userValidator.validateUserIdExists(userId));
+        AdminNote.add("title", title.getName());
+        if (userTitleMapper.grant(userId, titleId, LocalDateTime.now()) == 0) {
+            AdminNote.skip();
             return ResultResponse.success(null);
+        }
         // 一直戴着自己最高等级的人，说明没有特意选过，直接换上新得到的
         Title highest = highestLevel(new HashSet<>(userTitleService.getTitleIdsByUserId(userId)));
         userTitleMapper.wearIfFollowing(userId, highest == null ? null : highest.getId(), titleId);
@@ -196,8 +217,11 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
     @Transactional
     public ResponseEntity<ResultFormat> revokeTitle(Long userId, Long titleId) {
 
-        if (isLevel(mustGet(titleId)))
+        Title title = mustGet(titleId);
+        if (isLevel(title) || isAutomatic(title))
             throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
+        AdminNote.about(userValidator.validateUserIdExists(userId));
+        AdminNote.add("title", title.getName());
         userTitleService.deleteUserTitle(userId, titleId);
         userTitleMapper.takeOff(titleId, userId);
         // 旧通知不撤掉的话，以后再发同一个称号，对方就收不到通知
@@ -208,6 +232,9 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
     @Override
     @Transactional
     public ResponseEntity<ResultFormat> addTitle(AddTitleDTO addTitleDTO) {
+        TitleConditionTypeEnum type = addTitleDTO.getConditionType();
+        if (type != null && (!autoBadges.handles(type) || addTitleDTO.getConditionValue() == null))
+            throw new BusinessException(ResultCodeEnum.PARAMETER_ERROR);
 
         Title title = TitleConverter.toTitle(addTitleDTO);
         if (titleService.isNameTaken(title.getName(), null))
@@ -215,7 +242,8 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
         if (isLevel(title))
             checkLevelFree(title.getConditionValue());
         titleService.addTitle(title);
-        if (isLevel(title))
+        AdminNote.about(title.getName());
+        if (isLevel(title) || isAutomatic(title))
             giveToQualified(title);
         return ResultResponse.success(title.getId());
     }
@@ -248,6 +276,10 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
         return title.getConditionType() == TitleConditionTypeEnum.EXP;
     }
 
+    private boolean isAutomatic(Title title) {
+        return autoBadges.handles(title.getConditionType());
+    }
+
     private Title mustGet(Long titleId) {
         Title title = titleService.getTitleById(titleId);
         if (title == null)
@@ -267,8 +299,12 @@ public class TitleBusinessServiceImpl implements TitleBusinessService {
                 .orElse(null);
     }
 
-    /** 新加一个等级，或者改了要求：经验已经够的人马上得到。人可能很多，不逐个通知 */
+    /** 新加一个，或者改了要求：已经够的人马上得到。人可能很多，不逐个通知 */
     private void giveToQualified(Title title) {
+        if (isAutomatic(title)) {
+            autoBadges.giveToQualified(title);
+            return;
+        }
         Integer exp = title.getConditionValue();
         userTitleMapper.grantByExp(title.getId(), exp, LocalDateTime.now());
         Long below = null;

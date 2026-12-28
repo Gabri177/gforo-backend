@@ -2,9 +2,13 @@ package com.yugao.service.limiter;
 
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
+import com.yugao.security.LoginUser;
+import com.yugao.security.TokenUser;
 import com.yugao.service.business.community.CommunitySettings;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
 
@@ -12,11 +16,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * 限次数的唯一入口。数字都在 {@link LimitRules}，这里只管“什么事、算在谁头上”。
  * 没有返回值的，超过了会报错，并告诉对方还要等多久；返回 boolean 的，false 就是不行。
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class Limits {
@@ -31,9 +37,25 @@ public class Limits {
     @Value("${email.active-account.request-interval-time-minutes}")
     private long mailIntervalMinutes;
 
-    /** 按接口限的，给 {@link RequestLimitFilter} 用。 */
-    Wait request(List<ActionLimiter.Limit> limits) {
-        return limiter.hit(limits);
+    /** 按接口限的。login 是谁登录了，没登录是 null；address 是从哪里来的，用得着时才去找。Redis 坏了就不限。 */
+    public Wait request(String method, String path, LoginUser login, Supplier<String> address) {
+        List<ActionLimiter.Limit> found = LimitRules.of(method, path, login != null).stream()
+                .map(rule -> new ActionLimiter.Limit("api:" + rule.name(), whoOf(rule.by(), login, address), rule.max(), rule.window()))
+                .toList();
+        if (found.isEmpty())
+            return null;
+        try {
+            return limiter.hit(found);
+        } catch (DataAccessException e) {
+            log.warn("Rate limits are unavailable: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private static Object whoOf(LimitRules.By by, LoginUser login, Supplier<String> address) {
+        if (by == LimitRules.By.TOKEN && login instanceof TokenUser user)
+            return "t" + user.getTokenId();
+        return by == LimitRules.By.USER && login != null ? "u" + login.getId() : address.get();
     }
 
     // —— 发帖、回复
@@ -96,6 +118,16 @@ public class Limits {
     /** 私信的连接，连上和每次发东西都算。 */
     public boolean socket(String userId) {
         return limiter.allows(LimitRules.SOCKET.of(userId));
+    }
+
+    /** 开放接口的实时连接，这个令牌又来连了一次。 */
+    public boolean openStream(Long tokenId) {
+        return limiter.allows(LimitRules.OPEN_STREAM.of(tokenId));
+    }
+
+    /** 让 AI 总结一个帖子。siteMax 是全站一天最多几次。 */
+    public void summary(Long userId, int siteMax) {
+        limiter.check(LimitRules.SUMMARY.of(userId), LimitRules.SUMMARY_ALL.of("all", siteMax));
     }
 
     // —— 邮件和验证码

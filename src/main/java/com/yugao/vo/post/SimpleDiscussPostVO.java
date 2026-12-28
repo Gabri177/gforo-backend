@@ -23,4 +23,7 @@ public class SimpleDiscussPostVO {
 
     private Long boardId; // 板块Id
     private Date lastReplyTime; // 最近一次回复，没人回复时等于发帖时间
+    private Date writtenTime; // 时间胶囊才有：当初是什么时候写的
+    private Boolean locked; // 锁上了，不能再回复
+    private String via; // 是哪个令牌代发的，自己发的是空的。匿名板块里只有空字，不说名字
 }

@@ -1,5 +1,9 @@
 package com.yugao.service.base.impl;
 
+import org.springframework.data.redis.core.script.RedisScript;
+import java.util.stream.Stream;
+import java.util.Map;
+import java.time.Duration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.ResultCodeEnum;
@@ -15,6 +19,23 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 public class RedisServiceImpl implements RedisService {
+
+    // 几件事一趟做完。不用 executePipelined：它每次都会新开一个连接，人一多端口就用光了
+    private static final RedisScript<Void> ADD_TO_SETS = RedisScript.of("""
+            for i, key in ipairs(KEYS) do
+                redis.call('SADD', key, ARGV[1])
+                redis.call('EXPIRE', key, ARGV[i + 1])
+            end
+            """);
+    private static final RedisScript<Void> COUNT_VISIT = RedisScript.of("""
+            redis.call('INCR', KEYS[1])
+            redis.call('INCR', KEYS[2])
+            redis.call('EXPIRE', KEYS[2], ARGV[1])
+            if ARGV[2] ~= '' then
+                redis.call('SADD', KEYS[3], ARGV[2])
+                redis.call('EXPIRE', KEYS[3], ARGV[1])
+            end
+            """);
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -55,6 +76,16 @@ public class RedisServiceImpl implements RedisService {
     @Override
     public void delete(String key) {
         redisTemplate.delete(key);
+    }
+
+    @Override
+    public boolean setIfAbsent(String key, String value) {
+        return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, value));
+    }
+
+    @Override
+    public boolean remove(String key) {
+        return Boolean.TRUE.equals(redisTemplate.delete(key));
     }
 
     @Override
@@ -172,4 +203,29 @@ public class RedisServiceImpl implements RedisService {
         redisTemplate.opsForSet().remove(key, value);
     }
 
+
+    @Override
+    public <T> T parse(String json, Class<T> clazz) {
+        try {
+            return objectMapper.readValue(json, clazz);
+        } catch (Exception e) {
+            throw new BusinessException(ResultCodeEnum.JSON_PARSE_ERROR);
+        }
+    }
+
+    @Override
+    public void sAddAll(String value, Map<String, Duration> sets) {
+        List<String> keys = List.copyOf(sets.keySet());
+        Object[] args = Stream.concat(Stream.of(value), keys.stream().map(key -> seconds(sets.get(key)))).toArray();
+        redisTemplate.execute(ADD_TO_SETS, keys, args);
+    }
+
+    @Override
+    public void countVisit(String totalKey, String dayKey, String peopleKey, Long userId, Duration keep) {
+        redisTemplate.execute(COUNT_VISIT, List.of(totalKey, dayKey, peopleKey), seconds(keep), userId == null ? "" : userId.toString());
+    }
+
+    private static String seconds(Duration duration) {
+        return Long.toString(duration.toSeconds());
+    }
 }

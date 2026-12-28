@@ -30,6 +30,8 @@ public final class RedisKeyConstants {
 
     // 统计相关
     public static final String ONLINE_USER = "online_user";
+    /** 每个人自己的，过几分钟没动静就没了。后面接用户编号 */
+    public static final String ONLINE_NOW = "online_now:";
     public static final String SYSTEM_PV_TOTAL = "system_pv_total";
     private static final String SYSTEM_PV = "system_pv";
     private static final String SYSTEM_UV = "system_uv";
@@ -44,12 +46,18 @@ public final class RedisKeyConstants {
     // 点赞相关
     private static final String LIKE = "like";
 
-    // 帖子点赞榜（只缓存帖子id）
-    public static final String POST_LIKE_RANKING = "post_like_ranking";
 
     /** 有新帖或帖子被删时，在这个频道里广播 */
     public static final String POST_STREAM = "post:stream";
     public static final String NOTICE_STREAM = "notice:stream";
+    /** 令牌失效了，开着的连接要马上断开 */
+    public static final String TOKEN_STREAM = "token:stream";
+    public static final String PIXEL_STREAM = "pixel:stream";
+
+    // 最近几个小时的点赞数，给小镇的天气用
+    public static final String LIKE_PULSE = "town:likes:";
+    /** 私信的连接在别的后端上时，在这个频道里转告 */
+    public static final String SOCKET_RELAY = "socket:relay";
 
 
     // 图形验证码

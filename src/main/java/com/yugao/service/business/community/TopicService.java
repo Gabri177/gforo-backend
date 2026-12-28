@@ -1,5 +1,7 @@
 package com.yugao.service.business.community;
 
+import com.yugao.enums.ResultCodeEnum;
+import com.yugao.exception.BusinessException;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.enums.EntityTypeEnum;
@@ -105,5 +107,32 @@ public class TopicService {
     public TopicVO count(String key) {
         TopicVO topic = mapper.get(key);
         return topic == null ? new TopicVO() : topic;
+    }
+
+    // —— 关注话题
+    /** 话题的统一写法。不像话题的名字，当成没有这个话题。 */
+    public static String keyOf(String name) {
+        String key = name == null ? null : Topics.only("#" + name.strip());
+        if (key == null)
+            throw new BusinessException(ResultCodeEnum.TOPIC_NOT_FOUND);
+        return key;
+    }
+
+    /** 还没人用过的也能关注，等着有人来写第一篇。 */
+    public void follow(Long me, String name, boolean follow) {
+        String key = keyOf(name);
+        if (follow)
+            mapper.follow(me, idOf(key, name.strip()));
+        else
+            mapper.unfollow(me, key);
+    }
+
+    public boolean follows(Long me, String name) {
+        String key = me == null ? null : Topics.only("#" + name);
+        return key != null && mapper.follows(me, key);
+    }
+
+    public List<TopicVO> followed(Long me) {
+        return mapper.followed(me);
     }
 }

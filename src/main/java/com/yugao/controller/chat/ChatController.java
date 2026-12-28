@@ -24,9 +24,12 @@ public class ChatController {
     @PreAuthorize("hasAnyAuthority('chat:session-message:own')")
     @GetMapping("/session/{sessionId}")
     public ResponseEntity<ResultFormat> getChatSession(
-            @PathVariable Long sessionId
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) Long after,
+            @RequestParam(required = false) Long before,
+            @RequestParam(required = false, defaultValue = "50") Integer limit
     ) {
-        return ResultResponse.success(chatService.getMessagesForSession(sessionId));
+        return ResultResponse.success(chatService.getMessagesForSession(sessionId, after, before, limit));
     }
 
     @PreAuthorize("hasAnyAuthority('chat:user-search:own', 'chat:sessions:own')")

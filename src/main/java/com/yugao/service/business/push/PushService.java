@@ -1,5 +1,7 @@
 package com.yugao.service.business.push;
 
+import com.yugao.util.content.PlainText;
+import com.yugao.service.business.anonymous.Anonymity;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.notification.Notification;
 import com.yugao.domain.system.SystemSetting;
@@ -53,6 +55,7 @@ public class PushService {
     private final SecretCipher cipher;
     private final ObjectMapper json;
     private final UserHandler userHandler;
+    private final Anonymity anonymity;
     private final CommentService commentService;
 
     @Value("${frontend.url:}")
@@ -153,12 +156,15 @@ public class PushService {
         }
         later.execute(() -> {
             String body = "";
+            Long post = not.getEntityType() == EntityTypeEnum.POST ? not.getEntityId() : null;
             if (not.getEntityType() == EntityTypeEnum.COMMENT && not.getEntityId() != null) {
                 Comment comment = commentService.findCommentById(not.getEntityId());
                 body = comment == null ? "" : excerpt(comment.getContent());
+                post = comment == null ? null : comment.getPostId();
             }
-            String name = name(not.getSenderId());
-            deliver(new PushAdded(not.getTargetId(), zh.formatted(name), en.formatted(name), body, "/notifications?from=" + not.getId(), "n" + not.getId()));
+            boolean hidden = anonymity.hides(post);
+            String name = hidden ? "" : name(not.getSenderId());
+            deliver(new PushAdded(not.getTargetId(), zh.formatted(hidden ? "有人" : name), en.formatted(hidden ? "Someone" : name), body, "/notifications?from=" + not.getId(), "n" + not.getId()));
         });
     }
 
@@ -179,9 +185,7 @@ public class PushService {
 
     /** 去掉图片、网址和排版符号，只留一小段字。 */
     static String excerpt(String content) {
-        String plain = content.replaceAll("!\\[[^\\]]*]\\([^)]*\\)", " ").replaceAll("\\[([^\\]]*)]\\([^)]*\\)", "$1")
-                .replaceAll("[*_`#>~]+", "").replaceAll("\\s+", " ").trim();
-        return plain.codePointCount(0, plain.length()) <= 80 ? plain : plain.substring(0, plain.offsetByCodePoints(0, 80)) + "…";
+        return PlainText.start(content, 80);
     }
 
     private void deliver(PushAdded push) {

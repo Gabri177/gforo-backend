@@ -1,8 +1,11 @@
 package com.yugao.service.handler;
 
+import com.yugao.service.business.anonymous.Anonymity;
+import com.yugao.enums.ReactionKindEnum;
+import com.yugao.service.data.notification.NotificationService;
 import com.yugao.mapper.system.CommunityMapper;
-import com.yugao.constants.KafkaEventType;
-import com.yugao.constants.KafkaTopicConstants;
+import com.yugao.constants.EventTypes;
+import com.yugao.constants.EventTopics;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.email.HtmlEmail;
 import com.yugao.domain.event.Event;
@@ -28,16 +31,21 @@ import java.util.Map;
 public class EventHandler {
 
     private final EventProducer eventProducer;
-    private final UserHandler userHandler;
     private final TitleService titleService;
     private final CommunityMapper communityMapper;
+    private final NotificationService notificationService;
+    private final Anonymity anonymity;
+
+    /** 被对方拉黑了，就不打扰。匿名板块里照样通知：少了一条，对方就知道是谁写的了。 */
+    private boolean unwanted(Long to, Long from, EntityTypeEnum type, Long entityId) {
+        return communityMapper.hasBlocked(to, from) && !anonymity.hides(type, entityId);
+    }
 
     public void notifyComment(Long toUserId, Comment comment){
 
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
         // 如果评论者和被评论者是同一个人，则不发送通知
-        // 被对方拉黑了，就不打扰
-        if (currentUserId.equals(toUserId) || communityMapper.hasBlocked(toUserId, currentUserId))
+        if (currentUserId.equals(toUserId) || unwanted(toUserId, currentUserId, EntityTypeEnum.COMMENT, comment.getId()))
             return;
         // 创建通知对象
         Notification not = new Notification();
@@ -52,17 +60,16 @@ public class EventHandler {
         not.setStatus(StatusEnum.NORMAL);
         // 发送评论事件
         eventProducer.send(
-                KafkaTopicConstants.NOTIFICATION_COMMENT,
+                EventTopics.NOTIFICATION_COMMENT, toUserId.toString(),
                 comment.getEntityType() == CommentEntityTypeEnum.POST ?
-                Event.create(KafkaEventType.COMMENT_TO_POST, "Comment to Post", null, not) :
-                Event.create(KafkaEventType.COMMENT_TO_COMMENT, "Comment to Comment", null, not)
+                Event.create(EventTypes.COMMENT_TO_POST, "Comment to Post", null, not) :
+                Event.create(EventTypes.COMMENT_TO_COMMENT, "Comment to Comment", null, not)
         );
     }
 
     public void notifyLike(Long toUserId, Long entityId, Boolean isPost){
         Long currentUserId = SecurityUtils.mustGetLoginUserId();
-        // 被对方拉黑了，就不打扰
-        if (currentUserId.equals(toUserId) || communityMapper.hasBlocked(toUserId, currentUserId))
+        if (currentUserId.equals(toUserId) || unwanted(toUserId, currentUserId, isPost ? EntityTypeEnum.POST : EntityTypeEnum.COMMENT, entityId))
             return;
         Notification not = new Notification();
         not.setSenderId(currentUserId);
@@ -76,16 +83,16 @@ public class EventHandler {
         not.setStatus(StatusEnum.NORMAL);
         // 发送点赞事件
         eventProducer.send(
-                KafkaTopicConstants.NOTIFICATION_LIKE,
+                EventTopics.NOTIFICATION_LIKE, toUserId.toString(),
                 isPost ?
-                Event.create(KafkaEventType.LIKE_POST, "Notification", "null", not) :
-                Event.create(KafkaEventType.LIKE_COMMENT, "Notification", "null", not)
+                Event.create(EventTypes.LIKE_POST, "Notification", "null", not) :
+                Event.create(EventTypes.LIKE_COMMENT, "Notification", "null", not)
         );
     }
 
     public void sendHtmlEmail(String to, String subject, String content, String eventType) {
         eventProducer.send(
-                KafkaTopicConstants.SEND_VERIFICATION_EMAIL,
+                EventTopics.SEND_VERIFICATION_EMAIL, to,
                 Event.create(
                         eventType,
                         "Email",
@@ -101,9 +108,9 @@ public class EventHandler {
 
     public void notifySystem(Notification not) {
         eventProducer.send(
-                KafkaTopicConstants.NOTIFICATION_SYSTEM,
+                EventTopics.NOTIFICATION_SYSTEM,
                 Event.create(
-                        KafkaEventType.SYSTEM_MESSAGE,
+                        EventTypes.SYSTEM_MESSAGE,
                         "System",
                         "null",
                         not
@@ -136,17 +143,19 @@ public class EventHandler {
         }
         // 发送删除事件
         eventProducer.send(
-                KafkaTopicConstants.NOTIFICATION_ADMIN,
-                Event.create(KafkaEventType.DELETE, "Notification", "null", not)
+                EventTopics.NOTIFICATION_ADMIN, toUserId.toString(),
+                Event.create(EventTypes.DELETE, "Notification", "null", not)
         );
 
     }
 
     public void notifyRefreshUserInfo(Long toUserId){
-        User user = userHandler.getUser(toUserId);
+        // 只要知道是谁，别把密码这些也放进队里
+        User user = new User();
+        user.setId(toUserId);
         eventProducer.send(
-                KafkaTopicConstants.REFRESH_USER_INFO,
-                Event.create(KafkaEventType.REFRESH_USER_INFO, "Notification", "null", user)
+                EventTopics.REFRESH_USER_INFO, toUserId.toString(),
+                Event.create(EventTypes.REFRESH_USER_INFO, "Notification", "null", user)
         );
     }
 
@@ -166,9 +175,25 @@ public class EventHandler {
         not.setContent("Detail: " + rep.getHandleNote());
         // 发送删除事件
         eventProducer.send(
-                KafkaTopicConstants.NOTIFICATION_ADMIN,
-                Event.create(KafkaEventType.HANDLE_REPORT, "Notification", "null", not)
+                EventTopics.NOTIFICATION_ADMIN, toUserId.toString(),
+                Event.create(EventTypes.HANDLE_REPORT, "Notification", "null", not)
         );
+    }
+
+    /** 表情回应的通知。content 是哪一种表情 */
+    public void notifyReaction(Long toUserId, EntityTypeEnum type, Long entityId, ReactionKindEnum kind) {
+        Long me = SecurityUtils.mustGetLoginUserId();
+        if (me.equals(toUserId) || unwanted(toUserId, me, type, entityId))
+            return;
+        Notification not = new Notification();
+        not.setSenderId(me);
+        not.setType(NotificationTypeEnum.REACTION);
+        not.setTargetId(toUserId);
+        not.setEntityType(type);
+        not.setEntityId(entityId);
+        not.setContent(kind.name());
+        not.setStatus(StatusEnum.NORMAL);
+        notificationService.addNotification(not);
     }
 
     public void notifyNewTitle(Long toUserId, Long titleId){
@@ -187,9 +212,9 @@ public class EventHandler {
         not.setTitle("New title has been granted");
         not.setContent("You have been granted a new title: " + title.getName());
         eventProducer.send(
-                KafkaTopicConstants.POP_UP_HINT,
+                EventTopics.POP_UP_HINT, toUserId.toString(),
                 Event.create(
-                        KafkaEventType.NEW_TITLE,
+                        EventTypes.NEW_TITLE,
                         "Notification",
                         "null",
                         not
@@ -197,7 +222,11 @@ public class EventHandler {
         );
     }
 
+    /** 匿名板块里说话不加经验：等级是公开的，跟着涨就露馅了。删掉时也不扣。 */
     public void handleExpChange(Long userId ,EntityTypeEnum type, Long entityId, Integer exp){
+
+        if (anonymity.hides(type, entityId))
+            return;
 
         Map<String, Object> map = Map.of(
                 "userId", userId,
@@ -209,36 +238,12 @@ public class EventHandler {
                 .metadata(map)
                 .build();
         eventProducer.send(
-                KafkaTopicConstants.EXP_CHANGE,
+                EventTopics.EXP_CHANGE, userId.toString(),
                 event
         );
     }
 
-    public void handleSavePost(DiscussPost post){
-        eventProducer.send(
-                KafkaTopicConstants.ELASTICSEARCH,
-                Event.create(
-                        KafkaEventType.NULL,
-                        "null",
-                        "null",
-                        post
-                )
-        );
-    }
 
-    public void handleDeletePost(Long postId){
-        Map<String, Object> map = Map.of(
-                "postId", postId
-        );
-        Event<Object> event = Event.builder()
-                .eventType(KafkaEventType.DELETE)
-                .metadata(map)
-                .build();
-        eventProducer.send(
-                KafkaTopicConstants.ELASTICSEARCH,
-                event
-        );
-    }
 
     public void notifyDeleteSession(Long toUserId, Long sessionId) {
         Map<String, Object> map = Map.of(
@@ -246,11 +251,11 @@ public class EventHandler {
                 "sessionId", sessionId
         );
         Event<Object> event = Event.builder()
-                .eventType(KafkaEventType.DELETE_CHAT_SESSION)
+                .eventType(EventTypes.DELETE_CHAT_SESSION)
                 .metadata(map)
                 .build();
         eventProducer.send(
-                KafkaTopicConstants.MESSAGE,
+                EventTopics.MESSAGE, toUserId.toString(),
                 event
         );
     }

@@ -1,5 +1,10 @@
 package com.yugao.controller.brick;
 
+import com.yugao.vo.brick.CheckInVO;
+import com.yugao.enums.TitleConditionTypeEnum;
+import com.yugao.service.business.title.badge.AutoBadges;
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.util.db.DeadlockRetry;
 import com.yugao.dto.brick.GrantBricksDTO;
 import com.yugao.dto.brick.TipBricksDTO;
@@ -23,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class BrickController {
 
     private final BrickService brickService;
+    private final AutoBadges autoBadges;
 
     @GetMapping("/brick/me")
     public ResponseEntity<ResultFormat> getMine() {
@@ -40,7 +46,11 @@ public class BrickController {
 
     @PostMapping("/brick/check-in")
     public ResponseEntity<ResultFormat> checkIn() {
-        return ResultResponse.success(DeadlockRetry.call(() -> brickService.checkIn(SecurityUtils.mustGetLoginUserId())));
+        Long me = SecurityUtils.mustGetLoginUserId();
+        CheckInVO done = DeadlockRetry.call(() -> brickService.checkIn(me));
+        if (done.earned() > 0)
+            autoBadges.check(me, TitleConditionTypeEnum.CHECK_IN);
+        return ResultResponse.success(done);
     }
 
     @PostMapping("/brick/tip")
@@ -53,6 +63,7 @@ public class BrickController {
         return ResultResponse.success(brickService.getTips(postId));
     }
 
+    @Logged(AdminActionEnum.BRICK_GRANT)
     @PreAuthorize("hasAuthority('brick:grant:any')")
     @PostMapping("/admin/brick/grant")
     public ResponseEntity<ResultFormat> grant(@Validated @RequestBody GrantBricksDTO dto) {

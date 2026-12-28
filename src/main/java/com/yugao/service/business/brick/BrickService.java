@@ -1,5 +1,7 @@
 package com.yugao.service.business.brick;
 
+import com.yugao.service.business.anonymous.Anonymity;
+import com.yugao.service.business.moderation.AdminNote;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.converter.UserConverter;
@@ -60,6 +62,7 @@ public class BrickService {
     private static final int MAX_CHECK_IN = 10;
 
     private final BrickAccountMapper accountMapper;
+    private final Anonymity anonymity;
     private final BrickLogMapper logMapper;
     private final BrickTipMapper tipMapper;
     private final BrickNotifier notifier;
@@ -127,6 +130,20 @@ public class BrickService {
                     .uniqueKey("undo:" + uniqueKey).refId(earned.getRefId()).note(earned.getNote()));
     }
 
+    /** 删错了又恢复，把收回的还给他。收回的那条换一个键，以后再删时还能再收回一次。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void giveBack(String uniqueKey) {
+        String key = "undo:" + uniqueKey;
+        BrickLog undone = logMapper.findByKey(key);
+        if (undone == null)
+            return;
+        BrickAccount account = lock(undone.getUserId());
+        if (logMapper.renameKey(key, key + ":" + undone.getId()) == 0)
+            return;
+        record(account, -undone.getAmount(), BrickLog.builder().reason(BrickReasonEnum.RESTORED)
+                .refId(undone.getRefId()).note(undone.getNote()));
+    }
+
     /** 每天第一次来时调用，同一天再调用不会多给 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckInVO checkIn(Long userId) {
@@ -190,7 +207,8 @@ public class BrickService {
         if (dto.getCommentId() != null && (comment == null || comment.getStatus() == StatusEnum.DELETED || !post.getId().equals(comment.getPostId())))
             throw new BusinessException(ResultCodeEnum.COMMENT_NOT_FOUND);
         Long authorId = comment == null ? post.getUserId() : comment.getUserId();
-        if (userId.equals(authorId))
+        // 送砖的记录会写明是谁和谁，匿名板块里不能送
+        if (userId.equals(authorId) || anonymity.hides(post.getId()))
             throw new BusinessException(ResultCodeEnum.TIP_TO_SELF);
         User author = userService.getUserById(authorId);
         if (author == null || author.getStatus() == StatusEnum.DELETED)
@@ -230,12 +248,17 @@ public class BrickService {
         User user = userService.getUserById(dto.getUserId());
         if (user == null || user.getStatus() == StatusEnum.DELETED)
             throw new BusinessException(ResultCodeEnum.USER_NOT_FOUND);
+        AdminNote.about(user);
         BrickAccount account = lock(user.getId());
         int amount = (int) Math.max(dto.getAmount(), -account.getBalance());
         if (amount == 0)
             throw new BusinessException(dto.getAmount() == 0 ? ResultCodeEnum.PARAMETER_ERROR : ResultCodeEnum.BRICKS_NOT_ENOUGH);
         boolean done = record(account, amount, BrickLog.builder().reason(BrickReasonEnum.GRANT).note(dto.getNote().trim())
                 .operatorId(operatorId).batch(dto.getRequestId()).uniqueKey("grant:" + dto.getRequestId() + ":" + user.getId()));
+        AdminNote.add("amount", amount);
+        AdminNote.add("note", dto.getNote());
+        if (!done) // 同一次提交已经发过了
+            AdminNote.skip();
         if (done && !operatorId.equals(user.getId()))
             notifier.send(operatorId, user.getId(), amount > 0 ? "GRANT" : "TAKEN",
                     Map.of("amount", Math.abs(amount), "note", dto.getNote().trim()), EntityTypeEnum.NULL, null);
@@ -253,8 +276,10 @@ public class BrickService {
         lock(operatorId); // 同一个人的发放排队进行，下面才查得准
         long done = logMapper.selectCount(new LambdaQueryWrapper<BrickLog>()
                 .eq(BrickLog::getReason, BrickReasonEnum.GRANT).eq(BrickLog::getBatch, dto.getRequestId()));
-        if (done > 0) // 同一次提交已经发过了
+        if (done > 0) { // 同一次提交已经发过了
+            AdminNote.skip();
             return Math.toIntExact(done);
+        }
 
         Date now = new Date();
         accountMapper.openForEveryone();
@@ -266,6 +291,9 @@ public class BrickService {
         int people = logMapper.addForEveryone(dto.getAmount(), BrickReasonEnum.GRANT.name(), note, operatorId,
                 dto.getRequestId(), "grant:" + dto.getRequestId() + ":", today(), now);
         accountMapper.applyBatch(BrickReasonEnum.GRANT.name(), dto.getRequestId());
+        AdminNote.add("people", people);
+        AdminNote.add("amount", dto.getAmount());
+        AdminNote.add("note", note);
         notifier.send(operatorId, 0L, "GRANT", Map.of("amount", dto.getAmount(), "note", note), EntityTypeEnum.NULL, null);
         return people;
     }
@@ -292,6 +320,21 @@ public class BrickService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void refundProposal(Long userId, int amount, Long proposalId, String name) {
         record(lock(userId), amount, BrickLog.builder().reason(BrickReasonEnum.REFUND).refId(proposalId).note(name));
+    }
+
+    /** 够不够付这么多。在事务里问的话，到事务结束前都算数。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean has(Long userId, int amount) {
+        return lock(userId).getBalance() >= amount;
+    }
+
+    /**
+     * 帖子里的玩法押上、给出或退回砖，和改玩法自己的表放在同一个事务里。amount 是负数就是扣，不够扣会抛异常。
+     * @return false 表示这个 uniqueKey 已经记过，这次什么都没变
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean move(Long userId, int amount, BrickReasonEnum reason, String uniqueKey, Long postId, String title) {
+        return record(lock(userId), amount, BrickLog.builder().reason(reason).uniqueKey(uniqueKey).refId(postId).note(title));
     }
 
     public Map<Long, SimpleUserVO> usersById(Collection<Long> ids) {

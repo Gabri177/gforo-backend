@@ -43,8 +43,6 @@ public class NotificationController {
             @RequestParam(value = "isAsc", defaultValue = "false") Boolean isAsc
     ){
 
-        System.out.println("currentPage = " + currentPage +
-                ", pageSize = " + pageSize + ", isAsc = " + isAsc);
         return notificationBusinessService.getAllMyNotification(currentPage, pageSize, isAsc);
     }
 
@@ -55,8 +53,6 @@ public class NotificationController {
             @RequestParam(value = "pageSize", defaultValue = "10") Integer pageSize
     ){
 
-        System.out.println("currentPage = " + currentPage +
-                ", pageSize = " + pageSize );
         return notificationBusinessService.getMyUnreadNotification(currentPage, pageSize);
     }
 
@@ -67,8 +63,6 @@ public class NotificationController {
             @RequestParam(value = "pageSize", defaultValue = "10") Integer pageSize
     ){
 
-        System.out.println("currentPage = " + currentPage +
-                ", pageSize = " + pageSize);
         return notificationBusinessService.getMyReadNotification(currentPage, pageSize);
     }
 

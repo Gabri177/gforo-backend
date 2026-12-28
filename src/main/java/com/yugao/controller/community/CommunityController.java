@@ -1,5 +1,7 @@
 package com.yugao.controller.community;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.board.SaveCategoriesDTO;
 import com.yugao.dto.post.VoteDTO;
 import com.yugao.dto.system.CommunitySettingDTO;
@@ -60,8 +62,8 @@ public class CommunityController {
 
     // —— 收藏
     @PostMapping("/favorite/{postId}")
-    public ResponseEntity<ResultFormat> favorite(@PathVariable("postId") Long postId) {
-        social.favorite(me(), postId);
+    public ResponseEntity<ResultFormat> favorite(@PathVariable("postId") Long postId, @RequestParam(defaultValue = "false") boolean onlyAuthor) {
+        social.favorite(me(), postId, onlyAuthor);
         return ok(null);
     }
 
@@ -105,9 +107,10 @@ public class CommunityController {
     }
 
     @GetMapping("/post/following")
-    public ResponseEntity<ResultFormat> followedPosts(@RequestParam(name = "currentPage", defaultValue = "1") int currentPage,
+    public ResponseEntity<ResultFormat> followedPosts(@RequestParam(name = "onlyFriends", defaultValue = "false") boolean onlyFriends,
+                                                      @RequestParam(name = "currentPage", defaultValue = "1") int currentPage,
                                                       @RequestParam(name = "pageSize", defaultValue = "20") int pageSize) {
-        return ok(social.followedPosts(me(), page(currentPage), size(pageSize)));
+        return ok(social.followedPosts(me(), onlyFriends, page(currentPage), size(pageSize)));
     }
 
     // —— 拉黑
@@ -155,6 +158,24 @@ public class CommunityController {
         return ok(topicService.find(q, Math.min(Math.max(size, 1), 20)));
     }
 
+    /** 我有没有关注这个话题 */
+    @GetMapping("/topic/follow")
+    public ResponseEntity<ResultFormat> followsTopic(@RequestParam("name") String name) {
+        return ok(topicService.follows(SecurityUtils.mustGetLoginUserId(), name));
+    }
+
+    @PostMapping("/topic/follow")
+    public ResponseEntity<ResultFormat> followTopic(@RequestParam("name") String name) {
+        topicService.follow(SecurityUtils.mustGetLoginUserId(), name, true);
+        return ok(null);
+    }
+
+    @DeleteMapping("/topic/follow")
+    public ResponseEntity<ResultFormat> unfollowTopic(@RequestParam("name") String name) {
+        topicService.follow(SecurityUtils.mustGetLoginUserId(), name, false);
+        return ok(null);
+    }
+
     @GetMapping("/topic/info")
     public ResponseEntity<ResultFormat> topic(@RequestParam("name") String name) {
         return ok(topicService.get(name));
@@ -191,6 +212,7 @@ public class CommunityController {
         return ok(settings.all());
     }
 
+    @Logged(AdminActionEnum.COMMUNITY_SAVE)
     @PreAuthorize("hasAuthority('community:manage:any')")
     @PutMapping("/admin/community")
     public ResponseEntity<ResultFormat> updateCommunity(@Validated @RequestBody CommunitySettingDTO dto) {
@@ -204,6 +226,7 @@ public class CommunityController {
         return ok(categories.all());
     }
 
+    @Logged(AdminActionEnum.BOARD_CATEGORY)
     @PreAuthorize("hasAuthority('board:update:any')")
     @PutMapping("/admin/board-category")
     public ResponseEntity<ResultFormat> saveCategories(@Validated @RequestBody SaveCategoriesDTO dto) {

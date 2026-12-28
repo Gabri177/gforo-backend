@@ -25,7 +25,7 @@ public class ReportServiceImpl implements ReportService {
         LambdaQueryWrapper<Report> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(status != StatusEnum.NULL, Report::getStatus, status);
         queryWrapper.orderByDesc(Report::getCreateTime, Report::getId);
-        Page<Report> page = new Page<>(cuurentPage, pageSize);
+        Page<Report> page = new Page<>(cuurentPage, pageSize, false);
         return reportMapper.selectPage(page, queryWrapper).getRecords();
     }
 

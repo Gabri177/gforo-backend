@@ -1,5 +1,6 @@
 package com.yugao.service.business.layout.impl;
 
+import com.yugao.service.business.moderation.AdminNote;
 import com.yugao.converter.CarouselConverter;
 import com.yugao.domain.layout.Carousel;
 import com.yugao.dto.admin.AddCarouselDTO;
@@ -51,19 +52,22 @@ public class LayoutServiceImpl implements LayoutService {
 
         Carousel carousel = CarouselConverter.toCarousel(updateCarouselDTO);
         carousel.setId(updateCarouselDTO.getId());
+        AdminNote.about(carousel.getTitle());
         if (!carouselService.updateCarousel(carousel, checked(updateCarouselDTO.getPostIds())))
             throw new BusinessException(ResultCodeEnum.ANNOUNCEMENT_NOT_FOUND);
     }
 
     @Override
     public void addCarousel(AddCarouselDTO addCarouselDTO) {
+        AdminNote.about(addCarouselDTO.getTitle());
 
         carouselService.addCarousel(CarouselConverter.toCarousel(addCarouselDTO), checked(addCarouselDTO.getPostIds()));
     }
 
     @Override
     public void deleteCarousel(Long id) {
-
+        carouselService.getAllCarousels().stream().filter(carousel -> carousel.getId().equals(id))
+                .findFirst().ifPresentOrElse(carousel -> AdminNote.about(carousel.getTitle()), AdminNote::skip);
         carouselService.deleteCarousel(id);
     }
 

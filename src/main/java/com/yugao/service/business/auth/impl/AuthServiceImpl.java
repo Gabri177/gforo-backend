@@ -1,9 +1,10 @@
 package com.yugao.service.business.auth.impl;
 
+import com.yugao.service.business.token.AccessTokens;
 import com.yugao.service.business.push.PushService;
 import com.yugao.service.business.session.SessionService;
 import com.yugao.service.limiter.Limits;
-import com.yugao.constants.KafkaEventType;
+import com.yugao.constants.EventTypes;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.domain.user.User;
 import com.yugao.dto.auth.RefreshTokenDTO;
@@ -44,6 +45,7 @@ public class AuthServiceImpl implements AuthService {
     private final Limits limits;
     private final SessionService sessionService;
     private final PushService pushService;
+    private final AccessTokens accessTokens;
     private final UserHandler userHandler;
 
 
@@ -84,9 +86,9 @@ public class AuthServiceImpl implements AuthService {
                 owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));
         EmailBuilder.Mail mail = emailBuilder.resetPassword(code);
 
-        // 将邮件发送的事件放入Kafka队列
+        // 放到后台去发，不用等
         eventHandler.sendHtmlEmail(user.getEmail(), mail.subject(), mail.html(),
-                KafkaEventType.FORGET_PASSWORD);
+                EventTypes.FORGET_PASSWORD);
         return ResultResponse.success(null);
     }
 
@@ -120,6 +122,7 @@ public class AuthServiceImpl implements AuthService {
         // 改密码多半是怕别人在用，所有设备都退出
         sessionService.removeAllSessions(existUser.getId());
         pushService.forget(existUser.getId());
+        accessTokens.revokeAll(existUser.getId());
 
         return ResultResponse.success(null);
     }

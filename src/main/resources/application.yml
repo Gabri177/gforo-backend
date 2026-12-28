@@ -1,16 +1,35 @@
 spring:
   application:
     name: gforo
+  threads:
+    virtual:
+      # 每个请求一个虚拟线程，等数据库、等 Redis 时不占着线程
+      enabled: true
+  lifecycle:
+    # 关机时，等手上的请求最多这么久
+    timeout-per-shutdown-phase: 6s
   config:
     import: optional:classpath:application-local.yml
   flyway:
     baseline-on-migrate: true
     baseline-version: 0
+    # 只有 V25 用一次：上传的上限搬进了数据库，在这里改过的旧数字一起带过去。现在在后台“图片和视频”里改
+    placeholders:
+      upload-image-mb: ${gforo.files.max-image-mb:10}
+      upload-start-file-mb: ${gforo.files.start-file-mb:50}
+      upload-quota-times: ${gforo.files.quota-times:10}
+      upload-file-ceiling-mb: ${gforo.files.max-file-mb}
   datasource:
     url: jdbc:mysql://localhost:3306/gforo
     username: root
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # 同时在处理的请求可以很多，查数据库的在这里排队。连接再多，MySQL 反而更慢
+      maximum-pool-size: 20
+      minimum-idle: 4
+      connection-timeout: 8000
+      max-lifetime: 1500000
   mail: # 邮箱在管理页面里设置，这里不要填写真实账号
     host:
     username:
@@ -25,40 +44,27 @@ spring:
             enable: true
   servlet:
     multipart:
+      # 一次请求最多传这么多，和每一级的上限无关：网站上 8 MB 以上的都是一块一块传的
       max-file-size: 50MB
       max-request-size: 52MB
   main:
-    banner-mode: off # ??springboot ? banner
+    banner-mode: off
   data:
-    redis: # redis ??
+    redis:
       password: Redis123456
-      connect-timeout: 1000
+      connect-timeout: 1s
+      # Redis 没反应时，最多等这么久。后台领活时会等 1.5 秒，不能比那个短
+      timeout: 3s
       database: 0
       host: localhost
       port: 6379
-  kafka:
-    bootstrap-servers: localhost:9092
-    consumer:
-      group-id: gforo-consumer-group
-      auto-offset-reset: earliest
-      enable-auto-commit: true
-      auto-commit-interval: 3000
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
-      properties:
-        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
-        spring.json.trusted.packages: 'com.yugao'
-        spring.json.value.default.type: com.yugao.domain.event.Event
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-  elasticsearch:
-    uris: http://localhost:9200
-    connection-timeout: 1s
-    socket-timeout: 10s
 
 server:
   port: 8080
+  shutdown: graceful
+  tomcat:
+    # 不带文件的表单只有登录那几个口子在用，都很短
+    max-http-form-post-size: 128KB
 
 
 
@@ -67,7 +73,7 @@ frontend:
 
 mybatis-plus:
   global-config:
-    banner: false # ??mybatis-plus ? banner
+    banner: false
 
 jwt:
   # 登录用的密钥，首次启动时自动生成，存在 gforo.sign-in-key-file 里。想自己指定才填，如环境变量 JWT_SECRETKEY
@@ -107,6 +113,8 @@ logging:
 #    path: /Users/gabrielgao/Desktop/my_practices/log/gforo.log
 
 gforo:
+  # 同时最多办多少个请求，多出来的排队等，最久等 10 秒。给后端加了内存、加了 CPU 才需要调大
+  max-requests: 128
   # 首次启动时自动生成，用来加密数据库里的敏感设置。丢失后需要重新填写邮箱密码。
   secret-key-file: ./data/gforo-secret.key
   # 首次启动时自动生成，用来确认“这个人登录过”。拿到它的人能冒充任何人；丢失或换掉后，所有人要重新登录。
@@ -120,10 +128,7 @@ gforo:
   files:
     # 上传的图片和文件存在这里，换服务器时要一起搬走
     dir: ./data/uploads
-    max-image-mb: 10
-    # 单个文件的上限跟着等级涨，每一级多少在后台的“称号”里改。刚注册的人从这个数开始
-    start-file-mb: 50
-    # 等级再高也不能超过这个。大文件是一块一块传的，不用改上面的 multipart
+    # 压图片和视频的服务（media）把做好的放在这里，后端再搬到上面去。要和上面在同一个硬盘
+    light-dir: ./data/media
+    # 每一级能传多大在后台“图片和视频”里改，这里只是最后一道保险：后台能填的最大的数，一个文件再怎么也不能超过它
     max-file-mb: 1024
-    # 每个人一共能存的，是单个文件上限的几倍
-    quota-times: 10

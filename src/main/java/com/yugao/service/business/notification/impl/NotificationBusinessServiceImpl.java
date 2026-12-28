@@ -1,8 +1,10 @@
 package com.yugao.service.business.notification.impl;
 
+import com.yugao.service.business.moderation.AdminNote;
 import com.yugao.converter.NotificationConverter;
 import com.yugao.domain.notification.Notification;
 import com.yugao.domain.notification.NotificationRead;
+import com.yugao.mapper.notification.NotificationReadMapper;
 import com.yugao.dto.notification.AdminAddNotificationDTO;
 import com.yugao.dto.notification.AdminUpdateNotificationDTO;
 import com.yugao.enums.NotificationTypeEnum;
@@ -33,6 +35,7 @@ import java.util.*;
 public class NotificationBusinessServiceImpl implements NotificationBusinessService {
 
     private final NotificationReadService notificationReadService;
+    private final NotificationReadMapper notificationReadMapper;
     private final NotificationService notificationService;
     private final EventHandler eventHandler;
     private final NoticeStream noticeStream;
@@ -73,6 +76,7 @@ public class NotificationBusinessServiceImpl implements NotificationBusinessServ
         Notification notification = NotificationConverter.toNotification(dto, userId, 0L);
         notificationService.addNotification(notification);
         eventHandler.notifySystem(notification);
+        AdminNote.about(notification.getTitle());
         return ResultResponse.success(null);
     }
 
@@ -82,6 +86,7 @@ public class NotificationBusinessServiceImpl implements NotificationBusinessServ
         mustBeBroadcast(dto.getId());
         Notification notification = NotificationConverter.toNotification(dto);
         notificationService.updateNotification(notification);
+        AdminNote.about(dto.getTitle());
         // 改个错字不用再打扰所有人，要不要重新提醒由发的人定
         if (Boolean.TRUE.equals(dto.getAgain())) {
             notificationReadService.deleteByNotificationId(notification.getId());
@@ -95,13 +100,14 @@ public class NotificationBusinessServiceImpl implements NotificationBusinessServ
         Notification notification = notificationService.getNotificationById(id);
         if (notification.getType() != NotificationTypeEnum.SYSTEM || notification.getStatus() == StatusEnum.DELETED)
             throw new BusinessException(ResultCodeEnum.NOTIFICATION_NOT_FOUND);
+        AdminNote.about(notification.getTitle());
     }
 
     @Override
     public ResponseEntity<ResultFormat> deleteNotification(Long id) {
 
-                mustBeBroadcast(id);
-notificationService.deleteNotification(id);
+        mustBeBroadcast(id);
+        notificationService.deleteNotification(id);
         return ResultResponse.success(null);
     }
 
@@ -165,9 +171,6 @@ notificationService.deleteNotification(id);
 
         Long userId = SecurityUtils.mustGetLoginUserId();
         Notification notification = notificationService.getNotificationById(id);
-        System.out.println("notification = " + notification);
-        System.out.println("notification.getTargetId() = " + notification.getTargetId());
-        System.out.println("userId = " + userId);
         if (notification.getTargetId() != 0L && !notification.getTargetId().equals(userId))
             return ResultResponse.error(ResultCodeEnum.NOTIFICATION_NOT_FOUND);
         NotificationRead notificationRead = notificationReadService.getByUserIdAndNotificationId(userId, id);
@@ -185,29 +188,12 @@ notificationService.deleteNotification(id);
     @Override
     public ResponseEntity<ResultFormat> readAllNotification() {
 
-        Long userId = SecurityUtils.mustGetLoginUserId();
-        List<Long> readIds = notificationReadService.getByUserId(userId)
-                .stream()
-                .map(NotificationRead::getNotificationId)
-                .toList();
-        List<Long> allIds = notificationService.getAllNotifications(userId)
-                .stream()
-                .map(Notification::getId)
-                .toList();
-        List<Long> unreadIds = allIds.stream()
-                .filter(id -> !readIds.contains(id))
-                .toList();
-
-        if (!unreadIds.isEmpty()) {
-            List<NotificationRead> notificationReads = unreadIds.stream()
-                    .map(id -> NotificationRead.builder()
-                            .notificationId(id)
-                            .userId(userId)
-                            .readTime(new Date())
-                            .build())
-                    .toList();
-            notificationReadService.add(notificationReads);
-        }
+        notificationReadMapper.readAll(SecurityUtils.mustGetLoginUserId(), new Date(), -1);
         return ResultResponse.success(null);
+    }
+
+    @Override
+    public void readAllForProgram() {
+        notificationReadMapper.readAll(SecurityUtils.mustGetLoginUserId(), new Date(), NotificationTypeEnum.CONNECT.getValue());
     }
 }

@@ -3,6 +3,7 @@ package com.yugao.util.security;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.security.LoginUser;
+import com.yugao.security.TokenUser;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -31,6 +32,11 @@ public class SecurityUtils {
             return loginUser;
         }
         return null;
+    }
+
+    /** 是令牌在替人做，返回令牌的名字；本人自己来的是 null。 */
+    public static String getTokenName() {
+        return getLoginUser() instanceof TokenUser user ? user.getTokenName() : null;
     }
 
     public static LoginUser mustGetLoginUser(){

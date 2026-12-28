@@ -119,6 +119,105 @@ public enum ResultCodeEnum {
     GOOGLE_NEEDS_PASSWORD(70053, "Set a password before unlinking Google"),
     GOOGLE_EMAIL_UNVERIFIED(70054, "The email of this Google account is not verified"),
 
+    // 管理
+    NOT_DELETED(70055, "This has already been restored"),
+    DELETED_BY_HIGHER(70056, "Someone with a higher role deleted this"),
+    USER_MUTED(70057, "You are muted"),
+    POST_LOCKED(70058, "This post is locked"),
+    RESTORE_POST_FIRST(70059, "Restore the post first"),
+    RESTORE_FLOOR_FIRST(70060, "Restore the reply above it first"),
+
+    // 新玩法
+    BOARD_CLOSED(70061, "This board is closed"),
+    BOARD_NOT_EMPTY(70062, "This board already has posts"),
+    QUOTE_NOT_FOUND(70063, "This text is not in the post"),
+    CAPSULE_TIME(70064, "The opening time is out of range"),
+    CAPSULE_LIMIT(70065, "Too many capsules are still closed"),
+    CAPSULE_NOT_FOUND(70066, "Capsule not found"),
+    PLAY_OVER(70067, "This has already ended"),
+    PLAY_NOT_ANONYMOUS(70068, "This cannot be used on an anonymous board"),
+
+    // —— bounty 70100 从这里
+    BOUNTY_TOO_SMALL(70100, "A bounty needs at least 5 bricks"),
+    BOUNTY_CLOSED(70101, "This bounty has already been settled"),
+    BOUNTY_NOT_YOURS(70102, "Only the author can pick the answer"),
+    BOUNTY_CANNOT_WIN(70103, "This reply cannot be picked"),
+    DEBATE_SIDES(70110, "Write two different sides, up to 20 characters each"),
+    DEBATE_SWITCHED(70111, "You can only change sides once"),
+    // —— bounty 到这里
+
+    // —— prophecy 70120 从这里
+    PROPHECY_DATE(70120, "The day to check this prediction is out of range"),
+    PROPHECY_OWN(70121, "You cannot vote on your own prediction"),
+    PROPHECY_NOT_YET(70122, "This cannot be voted on right now"),
+    ROUND_OVER(70123, "This round has ended"),
+    PASSAGE_WRITTEN(70124, "You have already written a passage in this round"),
+    PASSAGE_NOT_FOUND(70125, "Passage not found"),
+    PASSAGE_OWN(70126, "You cannot vote for your own passage"),
+    STORY_EMPTY(70127, "Nobody has added to this story yet"),
+    TEAM_FULL(70128, "This team is full"),
+    TEAM_ALREADY(70129, "You are already in a team"),
+    TEAM_NOT_IN(70130, "You are not in a team here"),
+    NUDGE_NOT_NEEDED(70131, "This teammate has already checked in"),
+    // —— prophecy 到这里
+
+    // —— town 70150 从这里
+    CANVAS_OUTSIDE(70150, "That is outside the canvas"),
+    CANVAS_WAIT(70151, "Wait a moment before painting again"),
+    CANVAS_NOT_FOUND(70152, "There is no picture from that month"),
+    // —— town 到这里
+
+    // —— eggs 70170 从这里
+    TREASURE_GONE(70170, "慢了一步，金砖已经被挖走了"),
+    TREASURE_ONE_A_DAY(70171, "今天已经挖到过一块了"),
+    TREASURE_NONE(70172, "这里没有金砖"),
+    YEAR_NOT_FOUND(70173, "还没有这一年"),
+    // —— eggs 到这里
+
+    // —— friends 70190 从这里
+    FRIENDS_ONLY(70190, "This person only takes messages from friends"),
+    NOT_FRIENDS(70191, "You are not friends"),
+    TOKEN_LIMIT(70192, "Too many tokens"),
+    TOKEN_NOT_FOUND(70193, "Token not found"),
+    TOKEN_SCOPE(70194, "This token is not allowed to do that"),
+    TOPIC_NOT_FOUND(70195, "Topic not found"),
+    CHAT_UNANSWERED(70196, "Wait for a reply before sending more"),
+    IDEMPOTENCY_BUSY(70197, "The first request with this key is still running"),
+    IDEMPOTENCY_REUSED(70198, "This key was used with a different request"),
+    NO_SUCH_ENDPOINT(70199, "There is no such endpoint"),
+    // —— friends 到这里
+
+    // —— summary 70230 从这里
+    AI_OFF(70230, "Summaries are turned off"),
+    AI_KEY_REQUIRED(70231, "Enter the API key"),
+    AI_KEY_REJECTED(70232, "The API key was rejected"),
+    AI_MODEL_UNAVAILABLE(70233, "This key cannot use the model"),
+    AI_UNREACHABLE(70234, "The AI service cannot be reached"),
+    SUMMARY_TOO_SHORT(70235, "This post is too short to summarise"),
+    SUMMARY_BUSY(70236, "The summary is already being written"),
+    SUMMARY_FAILED(70237, "The summary could not be written"),
+    // —— summary 到这里
+
+    // —— connect 70240 从这里
+    CONNECT_LIMIT(70240, "Too many connections, disconnect one first"),
+    CONNECT_ASK_GONE(70241, "This request is unknown or has expired"),
+    CONNECT_ASK_DONE(70242, "This request was already answered"),
+    CONNECTION_NOT_FOUND(70243, "Connection not found"),
+    CONNECTION_ENDED(70244, "This connection has ended, connect again from the program"),
+    // —— connect 到这里
+
+    // —— media 70260 从这里
+    COMPRESSION_OFF(70260, "Turn on compression first"),
+    NOTHING_TO_RETRY(70261, "There is nothing left to try again"),
+    // —— media 到这里
+
+    // —— limits 70290 从这里
+    UPLOAD_LIMITS_CHANGED(70290, "Someone else has just changed these limits"),
+    UPLOAD_LIMIT_RANGE(70291, "This limit is out of range"),
+    FILE_NEEDS_PIECES(70292, "A file this large must be uploaded in pieces"),
+    // —— limits 到这里
+
+
 
     // 系统异常
     SYSTEM_EXCEPTION(50000, "System Exception"),

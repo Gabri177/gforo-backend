@@ -14,14 +14,24 @@ public enum BrickReasonEnum {
     LIKED(1, 20),
     /** 帖子或回复删掉了，收回当时给的 */
     UNDO,
+    /** 删错了又恢复，把收回的还回去 */
+    RESTORED,
     /** 管理员发的，负数是扣的 */
     GRANT,
     TIP_OUT,
     TIP_IN,
+    /** 挖到了藏在帖子里的金砖 */
+    TREASURE,
     /** 给建板块的提议添砖 */
     BACK,
     /** 提议没建成，或自己撤回 */
-    REFUND;
+    REFUND,
+    /** 发悬赏时押上的 */
+    BOUNTY,
+    /** 回答拿到了悬赏 */
+    BOUNTY_WON,
+    /** 悬赏没给出去，退回来 */
+    BOUNTY_BACK;
 
     /** 每次给多少，0 表示数量不固定 */
     private final int amount;

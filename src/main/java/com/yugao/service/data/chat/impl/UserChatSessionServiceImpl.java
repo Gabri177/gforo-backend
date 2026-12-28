@@ -1,7 +1,7 @@
 package com.yugao.service.data.chat.impl;
 
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yugao.domain.chat.UserChatSession;
 import com.yugao.mapper.chat.UserChatSessionMapper;
 import com.yugao.service.data.chat.UserChatSessionService;
@@ -15,10 +15,6 @@ import java.util.List;
 public class UserChatSessionServiceImpl extends ServiceImpl<UserChatSessionMapper, UserChatSession>
         implements UserChatSessionService {
 
-    @Override
-    public List<UserChatSession> getUserSessions(Long userId) {
-        return lambdaQuery().eq(UserChatSession::getUserId, userId).list();
-    }
 
     @Override
     @Transactional

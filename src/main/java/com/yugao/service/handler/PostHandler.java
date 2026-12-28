@@ -3,18 +3,18 @@ package com.yugao.service.handler;
 import com.yugao.converter.CommentConverter;
 import com.yugao.converter.PostConverter;
 import com.yugao.converter.TitleConverter;
-import com.yugao.converter.UserConverter;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.domain.title.Title;
 import com.yugao.domain.user.User;
-import com.yugao.exception.BusinessException;
-import com.yugao.enums.ResultCodeEnum;
+import com.yugao.mapper.comment.CommentMapper.FloorNumber;
+import com.yugao.service.business.anonymous.Anonymity;
 import com.yugao.service.business.like.LikeService;
+import com.yugao.service.business.play.Plays;
 import com.yugao.service.data.comment.CommentService;
-import com.yugao.service.data.post.DiscussPostService;
 import com.yugao.service.data.title.TitleService;
 import com.yugao.service.data.user.UserService;
+import com.yugao.util.security.SecurityUtils;
 import com.yugao.vo.comment.CommentVO;
 import com.yugao.vo.post.PostDetailVO;
 import com.yugao.vo.title.SimpleTitleVO;
@@ -25,139 +25,95 @@ import org.springframework.stereotype.Component;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+/** 帖子页要的数据。整页的人、称号、点赞都各查一次，楼再多查询次数也不变。 */
 @Component
 @RequiredArgsConstructor
 public class PostHandler {
 
-    private final DiscussPostService discussPostService;
     private final CommentService commentService;
     private final UserService userService;
     private final LikeService likeService;
-    private final UserHandler userHandler;
     private final TitleService titleService;
+    private final Anonymity anonymity;
+    private final Plays plays;
 
-    private SimpleUserVO getAuthorInfo(Long userId) {
+    public record Thread(PostDetailVO original, List<PostDetailVO> floors) {}
 
-        User user = userHandler.getUser(userId);
-        return UserConverter.toSimpleVO(user);
+    /** onlyAuthor 是只看楼主：只留楼主盖的楼，层数还是原来的。 */
+    public Thread load(DiscussPost post, Long page, Integer size, boolean isAsc, boolean onlyAuthor) {
+        Map<Long, Long> numbers = new HashMap<>();
+        List<Comment> floors = onlyAuthor ? authorFloors(post, page, size, isAsc, numbers) : commentService.findCommentsToPost(post.getId(), page, size, isAsc);
+        List<Comment> underPost = commentService.findCommentsToPostFloor(post.getId());
+        Map<Long, List<Comment>> underFloors = commentService.findCommentsInFloors(floors.stream().map(Comment::getId).toList())
+                .stream().collect(Collectors.groupingBy(Comment::getEntityId));
+
+        List<Comment> all = Stream.of(floors, underPost, underFloors.values().stream().flatMap(List::stream).toList()).flatMap(List::stream).toList();
+        Page shared = new Page(post, all);
+
+        PostDetailVO original = PostConverter.toPostDetailVO(post, shared.user(post.getUserId()), shared.replies(underPost),
+                likeService.countLikePost(post.getId()), likeService.checkLikePost(post.getId()), shared.title(post.getUserId()));
+        original.setVia(shared.masks.via(post.getId(), post.getVia()));
+        original.setPlay(plays.view(post, SecurityUtils.getLoginUserId()));
+        return new Thread(original, floors.stream().map(floor -> {
+            PostDetailVO vo = PostConverter.toPostDetailVO(floor, shared.user(floor.getUserId()), shared.replies(underFloors.getOrDefault(floor.getId(), List.of())),
+                    shared.likes.getOrDefault(floor.getId(), 0), shared.liked.contains(floor.getId()), shared.title(floor.getUserId()));
+            vo.setNumber(numbers.get(floor.getId()));
+            vo.setVia(shared.masks.via(post.getId(), floor.getVia()));
+            return vo;
+        }).toList());
     }
 
-    private void patchMissingUsers(List<Long> ids, Map<Long, User> userMap) {
-        List<Long> missingUserIds = ids.stream()
-                .filter(id -> !userMap.containsKey(id))
-                .distinct()
-                .toList();
-        if (!missingUserIds.isEmpty()) {
-            List<User> missingUsers = userService.getUsersByIds(missingUserIds);
-            for (User missing : missingUsers) {
-                userMap.put(missing.getId(), missing);
-            }
-        }
+    private List<Comment> authorFloors(DiscussPost post, Long page, Integer size, boolean isAsc, Map<Long, Long> numbers) {
+        List<FloorNumber> found = commentService.floorsOf(post.getId(), post.getUserId(), (page - 1) * size, size, isAsc);
+        found.forEach(floor -> numbers.put(floor.id(), floor.number()));
+        Map<Long, Comment> floors = commentService.findCommentsByIds(found.stream().map(FloorNumber::id).toList()).stream()
+                .collect(Collectors.toMap(Comment::getId, Function.identity()));
+        return found.stream().map(floor -> floors.get(floor.id())).filter(Objects::nonNull).toList();
     }
 
-    private Map<Long, User> getUserMap(List<Long> ids) {
-        List<User> users = userService.getUsersByIds(ids);
-        Map<Long, User> userMap = users.stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-        patchMissingUsers(ids, userMap);
-        return userMap;
-    }
+    /** 一页里大家共用的：谁写的、戴什么称号、多少赞。 */
+    private final class Page {
 
-    private List<CommentVO> convertCommentsToVOs(List<Comment> commentList) {
-        if (commentList.isEmpty()) {
-            return Collections.emptyList();
-        }
+        private final DiscussPost post;
+        private final Anonymity.Masks masks;
+        private final Map<Long, User> users;
+        private final Map<Long, Title> titles;
+        private final Map<Long, Integer> likes;
+        private final Set<Long> liked;
 
-        List<Long> userIds = commentList.stream()
-                .map(Comment::getUserId)
-                .toList();
-        List<Long> targetIds = commentList.stream()
-                .map(Comment::getTargetId)
-                .filter(id -> id != 0L)
-                .toList();
-
-        Map<Long, User> userMap = getUserMap(userIds);
-        Map<Long, User> targetUserMap = getUserMap(targetIds);
-
-        List<CommentVO> commentVOList = new ArrayList<>();
-        for (Comment comment : commentList) {
-            SimpleUserVO targetUserInfo = null;
-            SimpleUserVO author = UserConverter.toSimpleVO(userMap.get(comment.getUserId()));
-
-            if (comment.getTargetId() != 0L) {
-                User targetUser = targetUserMap.get(comment.getTargetId());
-                if (targetUser != null) {
-                    targetUserInfo = UserConverter.toSimpleVO(targetUser);
-                }
-            }
-            CommentVO vo = CommentConverter.toCommentVO(
-                    comment,
-                    targetUserInfo,
-                    author,
-                    likeService.countLikeComment(comment.getId()),
-                    likeService.checkLikeComment(comment.getId())
-            );
-            commentVOList.add(vo);
-        }
-        return commentVOList;
-    }
-
-    private List<CommentVO> buildComments(Long postId) {
-        List<Comment> commentList = commentService.findCommentsToPostFloor(postId);
-        return convertCommentsToVOs(commentList);
-    }
-
-    private List<CommentVO> buildCommentsForPostComments(Long commentId) {
-        List<Comment> commentList = commentService.findCommentListOfComment(commentId);
-        return convertCommentsToVOs(commentList);
-    }
-
-    public PostDetailVO getOriginalPostDetail(Long postId) {
-        DiscussPost originalPost = discussPostService.getDiscussPostById(postId);
-        if (originalPost == null)
-            throw new BusinessException(ResultCodeEnum.POST_NOT_FOUND);
-        SimpleUserVO author = getAuthorInfo(originalPost.getUserId());
-        List<CommentVO> replies = buildComments(postId);
-        Integer likeCount = likeService.countLikePost(originalPost.getId());
-
-        Title authorTitle = titleService.findTitleByUserId(originalPost.getUserId());
-        SimpleTitleVO authorTitleVO = TitleConverter.toSimpleTitleVO(authorTitle);
-        return PostConverter.toPostDetailVO(originalPost,
-                author,
-                replies,
-                likeCount,
-                likeService.checkLikePost(originalPost.getId()),
-                authorTitleVO);
-    }
-
-    public List<PostDetailVO> getCommentPostDetailList(Long postId, Long currentPage, Integer pageSize, Boolean isAsc) {
-        List<Comment> commentList = commentService.findCommentsToPost(postId, currentPage, pageSize, isAsc);
-        if (commentList.isEmpty()) {
-            return Collections.emptyList();
+        private Page(DiscussPost post, List<Comment> comments) {
+            this.post = post;
+            masks = anonymity.of(post);
+            Set<Long> writers = comments.stream().map(Comment::getUserId).collect(Collectors.toSet());
+            writers.add(post.getUserId());
+            Set<Long> people = new HashSet<>(writers);
+            comments.stream().map(Comment::getTargetId).filter(id -> id != null && id != 0).forEach(people::add);
+            users = userService.getUsersByIds(new ArrayList<>(people)).stream().collect(Collectors.toMap(User::getId, Function.identity()));
+            // 戴着什么称号也会让人猜出是谁
+            titles = masks.hides(post.getId()) ? Map.of() : titleService.findTitlesByUserIds(writers);
+            List<Long> ids = comments.stream().map(Comment::getId).toList();
+            likes = likeService.countLikeComments(ids);
+            liked = likeService.likedComments(ids);
         }
 
-        List<Long> userIds = commentList.stream()
-                .map(Comment::getUserId)
-                .toList();
-        Map<Long, User> userMap = getUserMap(userIds);
-
-        List<PostDetailVO> postDetailVOList = new ArrayList<>();
-        for (Comment comment : commentList) {
-
-            Title authorTitle = titleService.findTitleByUserId(comment.getUserId());
-            SimpleTitleVO authorTitleVO = TitleConverter.toSimpleTitleVO(authorTitle);
-
-            PostDetailVO postDetailVO = PostConverter.toPostDetailVO(
-                    comment,
-                    UserConverter.toSimpleVO(userMap.get(comment.getUserId())),
-                    buildCommentsForPostComments(comment.getId()),
-                    likeService.countLikeComment(comment.getId()),
-                    likeService.checkLikeComment(comment.getId()),
-                    authorTitleVO
-            );
-            postDetailVOList.add(postDetailVO);
+        private SimpleUserVO user(Long id) {
+            return masks.show(post.getId(), id, users.get(id));
         }
-        return postDetailVOList;
+
+        private SimpleTitleVO title(Long userId) {
+            return titles.containsKey(userId) ? TitleConverter.toSimpleTitleVO(titles.get(userId)) : null;
+        }
+
+        private List<CommentVO> replies(List<Comment> comments) {
+            return comments.stream().map(comment -> {
+                CommentVO vo = CommentConverter.toCommentVO(comment,
+                        comment.getTargetId() == null || comment.getTargetId() == 0 ? null : user(comment.getTargetId()),
+                        user(comment.getUserId()), likes.getOrDefault(comment.getId(), 0), liked.contains(comment.getId()));
+                vo.setVia(masks.via(post.getId(), comment.getVia()));
+                return vo;
+            }).toList();
+        }
     }
 }

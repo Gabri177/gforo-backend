@@ -1,5 +1,8 @@
 package com.yugao.service.business.report.impl;
 
+import com.yugao.domain.post.DiscussPost;
+import com.yugao.domain.comment.Comment;
+import com.yugao.service.business.moderation.AdminNote;
 import com.yugao.service.data.chat.PrivateMessageService;
 import com.yugao.domain.chat.PrivateMessage;
 import java.util.List;
@@ -78,7 +81,6 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
         reportListVO.setReports(
                 voBuilder.assembleReportInfoVOList(reportService.getAllReports(currentPage, pageSize, status))
         );
-//        System.out.println("reportListVO = " + reportListVO.getReports());
         return ResultResponse.success(reportListVO);
     }
 
@@ -98,9 +100,26 @@ public class ReportBusinessServiceImpl implements ReportBusinessService {
             rep.setStatus(StatusEnum.REJECTED);
 
         reportService.updateReport(rep);
+        note(rep, dto.getIsApproved());
         // TODO: 发送系统通知给指定用户
         eventHandler.notifyHandleReport(rep.getReporterId(), rep);
         return ResultResponse.success(null);
     }
 
+    /** 私信的内容不写进记录，别的管理员不一定该看到 */
+    private void note(Report rep, boolean approved) {
+        if (rep.getTargetType() == EntityTypeEnum.POST) {
+            DiscussPost post = discussPostService.getDiscussPostById(rep.getTargetId());
+            AdminNote.about(AdminNote.POST, rep.getTargetId(), post == null ? null : post.getTitle());
+        } else if (rep.getTargetType() == EntityTypeEnum.COMMENT) {
+            Comment comment = commentService.findCommentById(rep.getTargetId());
+            AdminNote.about(AdminNote.COMMENT, rep.getTargetId(), comment == null ? null : comment.getContent());
+            AdminNote.add("postId", comment == null ? null : comment.getPostId());
+        } else {
+            AdminNote.about(AdminNote.MESSAGE, rep.getTargetId(), null);
+        }
+        AdminNote.add("approved", approved);
+        AdminNote.add("reason", rep.getReason());
+        AdminNote.add("note", rep.getHandleNote());
+    }
 }

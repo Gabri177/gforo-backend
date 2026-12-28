@@ -25,7 +25,6 @@ public class UserController {
     public ResponseEntity<ResultFormat> getUserInfo(
             @RequestParam(name="userId", required = false) Long userId
     ) {
-//        System.out.println("get user info: " + userId);
         return userBusinessService.getUserInfo(userId);
     }
 
@@ -63,7 +62,6 @@ public class UserController {
     public ResponseEntity<ResultFormat> verifyChangeEmailCode(
             @Validated @RequestBody ActiveAccountDTO activeAccountDTO
             ) {
-//        System.out.println("change email verify " + activeAccountDTO);
         return userBusinessService.verifyEmail(activeAccountDTO);
     }
 
@@ -81,7 +79,6 @@ public class UserController {
             @RequestParam(name="pageSize", defaultValue = "10") Integer pageSize,
             @RequestParam(name="isAsc", defaultValue = "false") Boolean isAsc
     ) {
-//        System.out.println("get comments: " + currentPage + " " + pageSize + " " + isAsc);
         return userBusinessService.getCommentsByUserId(currentPage, pageSize, isAsc);
     }
 
@@ -93,7 +90,6 @@ public class UserController {
             @RequestParam(name="pageSize", defaultValue = "10") Integer pageSize,
             @RequestParam(name="isAsc", defaultValue = "false") Boolean isAsc
     ) {
-//        System.out.println("get posts: " + currentPage + " " + pageSize + " " + isAsc);
         return userBusinessService.getPostsByUserId(userId, currentPage, pageSize, isAsc);
     }
 

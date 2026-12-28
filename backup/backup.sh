@@ -1,5 +1,5 @@
 #!/bin/sh
-# 备份数据库，以及用户上传的文件和密钥。每次备份都是完整的一份，放在 /backups/年月日_时分秒/ 里。
+# 备份数据库、点赞（在 Redis 里），以及用户上传的文件和密钥。每次备份都是完整的一份，放在 /backups/年月日_时分秒/ 里。
 # 没变过的文件和上一份共用同一块硬盘空间，所以每天备份也只多占新文件的地方。
 #   sh backup.sh          马上备份一次
 #   sh backup.sh daily    每天凌晨备份（docker compose 里用的就是这个）
@@ -26,8 +26,16 @@ once() {
   tail -1 "$part/$DB.sql" | grep -q "Dump completed" || { say "数据库备份不完整"; rm -rf "$part"; return 1; }
   gzip "$part/$DB.sql" || { rm -rf "$part"; return 1; }
 
-  (cd /data && find . -type d) | while IFS= read -r dir; do mkdir -p "$part/data/$dir"; done
-  (cd /data && find . -type f ! -name '*.part' ! -name '*.tmp') > "$part/files.txt"
+  # 点赞只在 Redis 里。它自己会存成 dump.rdb，有改动时最多隔一小时；换文件是一下子换好的，随时可以拷
+  if [ -s /redis/dump.rdb ]; then
+    cp -p /redis/dump.rdb "$part/redis.rdb" || { say "点赞没有备份成功"; rm -rf "$part"; return 1; }
+  else
+    say "Redis 还没有存过，这一份里没有点赞"
+  fi
+
+  # media 里是还没压好的图片和视频，不用备份
+  (cd /data && find . -path ./media -prune -o -type d -print) | while IFS= read -r dir; do mkdir -p "$part/data/$dir"; done
+  (cd /data && find . -path ./media -prune -o -type f ! -name '*.part' ! -name '*.tmp' -print) > "$part/files.txt"
   while IFS= read -r file; do
     old=/backups/$previous/data/$file
     if [ -n "$previous" ] && [ -f "$old" ] && [ ! "/data/$file" -nt "$old" ] && [ "$(stat -c %s "$old")" = "$(stat -c %s "/data/$file")" ] && ln "$old" "$part/data/$file" 2>/dev/null; then continue; fi

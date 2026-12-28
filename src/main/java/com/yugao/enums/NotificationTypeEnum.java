@@ -19,7 +19,11 @@ public enum NotificationTypeEnum implements IEnum<Integer> {
     BRICK(7, "收到或退回砖"),
     MENTION(8, "有人 @ 你"),
     FAVORITE(9, "收藏的帖子有新回复"),
-    QUOTE(10, "有人引用了你的帖子");
+    QUOTE(10, "有人引用了你的帖子"),
+    REACTION(11, "有人用表情回应了你"),
+    PLAY(12, "悬赏、辩论这些玩法有了进展"),
+    FRIEND(20, "成为好友了"),
+    CONNECT(30, "命令行或 agent 的连接有了变化");
 
 
     private final Integer value;

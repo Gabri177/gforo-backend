@@ -1,5 +1,6 @@
 package com.yugao.netty.handler;
 
+import com.yugao.netty.util.ChannelWork;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.service.handler.TokenHandler;
 import com.yugao.util.security.JwtUtil;
@@ -20,7 +21,6 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
-import java.util.Arrays;
 import java.util.Optional;
 
 @Component
@@ -32,17 +32,28 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
     private final JwtUtil jwtUtil;
     private final TokenHandler tokenHandler;
     private final Limits limits;
+    private final ChannelWork work;
 
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest req) {
+        req.retain();
+        boolean accepted = work.run(ctx, () -> {
+            try {
+                shake(ctx, req);
+            } finally {
+                req.release();
+            }
+        });
+        if (!accepted) req.release();
+    }
+
+    private void shake(ChannelHandlerContext ctx, FullHttpRequest req) {
         URI uri = URI.create(req.uri()); // 如 /ws/123?token=abc
-        System.out.println("连接地址：" + uri.getPath());   // 👉 你可以解析路径
 
         // ✅ 示例：从路径中提取userId
         String path = uri.getPath(); // 例：/ws/123
         String[] segments = path.split("/");
-        System.out.println(Arrays.stream(segments).toList());
         String deviceId = segments.length >= 2 ? segments[1] : null;
 
 
@@ -51,9 +62,7 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
         String token = Optional.ofNullable(decoder.parameters().get("token"))
                 .map(list -> list.get(0)).orElse(null);
         String userId = jwtUtil.getUserIdWithToken(token);
-        System.out.println("⭕️ UserId: " + userId + " DeviceId: " + deviceId);
         if (userId == null || deviceId == null) {
-            System.out.println("userId == null || deviceId == null");
             sendResponse(ctx, ResultCodeEnum.ACCESSION_UNAUTHORIZED, HttpResponseStatus.UNAUTHORIZED);
             return;
             // Unauthorized
@@ -75,7 +84,6 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
             channelRegistry.remove(userId, deviceId);
         }
         channelRegistry.register(userId, deviceId, ctx.channel());
-        System.out.println("🔵 连接成功，注册信息：" + userId + "::" + deviceId);
 
 
 
@@ -91,6 +99,8 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
             ctx.channel().attr(AttributeKey.valueOf("deviceId")).set(deviceId);
             ctx.channel().attr(AttributeKey.valueOf("userId")).set(userId);
         }
+        // 还没连好对方就走了，别留着记录
+        if (!ctx.channel().isActive()) channelRegistry.removeByChannel(ctx.channel());
     }
 
     private String getWebSocketLocation(FullHttpRequest req) {
@@ -104,11 +114,8 @@ public class WebSocketHandshakeHandler extends SimpleChannelInboundHandler<FullH
         String userId = (String) channel.attr(AttributeKey.valueOf("userId")).get();
 
         if (userId != null && deviceId != null) {
-            System.out.println("🔴 连接断开，清理注册信息：" + userId + "::" + deviceId);
             // 只清理这条连接自己：同一设备可能已经重新连上，按编号清理会把新连接也关掉
             channelRegistry.removeByChannel(channel);
-        } else {
-            System.out.println("🔴 连接断开，但缺少 userId 或 deviceId");
         }
     }
 

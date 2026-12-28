@@ -1,8 +1,8 @@
 package com.yugao.netty.server;
 
+import lombok.extern.slf4j.Slf4j;
 import com.yugao.netty.initializer.WebSocketChannelInitializer;
 import io.netty.bootstrap.ServerBootstrap;
-import io.netty.channel.Channel;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
@@ -11,6 +11,7 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class WebSocketServer {
 
@@ -19,8 +20,9 @@ public class WebSocketServer {
     @Autowired
     private WebSocketChannelInitializer webSocketChannelInitializer;
 
-    private EventLoopGroup boss = new NioEventLoopGroup();
-    private EventLoopGroup worker = new NioEventLoopGroup();
+    // 只收发，不做事（见 ChannelWork），几个线程就够
+    private final EventLoopGroup boss = new NioEventLoopGroup(1);
+    private final EventLoopGroup worker = new NioEventLoopGroup(Math.min(4, Runtime.getRuntime().availableProcessors()));
 
     @PostConstruct
     public void start() {
@@ -30,10 +32,10 @@ public class WebSocketServer {
                     .channel(NioServerSocketChannel.class)
                     .childHandler(webSocketChannelInitializer);
 
-            Channel channel = bootstrap.bind("0.0.0.0", port).sync().channel();
-            System.out.println("✅ Netty WebSocket 服务器启动: ws://localhost:" + port + "/ws");
+            bootstrap.bind("0.0.0.0", port).sync();
+            log.info("WebSocket 在 {} 端口", port);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("WebSocket 没能启动", e);
         }
     }
 
@@ -41,7 +43,6 @@ public class WebSocketServer {
     public void stop() {
         boss.shutdownGracefully();
         worker.shutdownGracefully();
-        System.out.println("🛑 WebSocket服务关闭");
     }
 
 }

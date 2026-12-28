@@ -1,6 +1,6 @@
 package com.yugao.service.business.auth.impl;
 
-import com.yugao.constants.KafkaEventType;
+import com.yugao.constants.EventTypes;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.converter.UserConverter;
 import com.yugao.domain.user.User;
@@ -73,12 +73,12 @@ public class RegisterServiceImpl implements RegisterService {
         String link = emailBuilder.buildActivationLink(userDomain.getEmail(), code);
         EmailBuilder.Mail mail = emailBuilder.activation(code, link);
 
-        // 将事件发送到Kafka 异步消费
+        // 放到后台去发，不用等
         eventHandler.sendHtmlEmail(
                 userDomain.getEmail(),
                 mail.subject(),
                 mail.html(),
-                KafkaEventType.REGISTER_ACCOUNT);
+                EventTypes.REGISTER_ACCOUNT);
 
         return ResultResponse.success(null);
     }

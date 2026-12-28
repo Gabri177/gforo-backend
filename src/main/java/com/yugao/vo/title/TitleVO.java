@@ -20,7 +20,10 @@ public class TitleVO {
 
     private String effect;
 
+    /** 有了它能传多大，见 UploadSize。空的就是不加 */
+    private Integer imageMb;
     private Integer fileMb;
+    private Integer spaceMb;
 
     private Integer buildin;
 }

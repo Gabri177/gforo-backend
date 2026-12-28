@@ -20,7 +20,6 @@ public class WebSocketIdleHandler extends ChannelInboundHandlerAdapter {
     public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
         if (evt instanceof IdleStateEvent e && e.state() == IdleState.READER_IDLE) {
             channelRegistry.removeByChannel(ctx.channel());
-            System.out.println("⚠️ 空闲连接，自动断开：" + ctx.channel().id());
             ctx.close();
         } else {
             super.userEventTriggered(ctx, evt);

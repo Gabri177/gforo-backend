@@ -1,5 +1,6 @@
 package com.yugao.service.business.permission.impl;
 
+import com.yugao.service.business.moderation.AdminNote;
 import java.util.stream.Stream;
 import java.util.Set;
 import com.yugao.domain.permission.Permission;
@@ -82,7 +83,7 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
     public ResponseEntity<ResultFormat> updateUserRole(UpdateUserRoleDTO updateUserRoleDTO) {
 
         // 1. 校验被更新的用户是否存在
-        userValidator.validateUserIdExists(updateUserRoleDTO.getUserId());
+        AdminNote.about(userValidator.validateUserIdExists(updateUserRoleDTO.getUserId()));
         roleValidator.checkLevel(permissionHandler.getUserRoleLevel(updateUserRoleDTO.getUserId()));
         // 2. 校验被更新的角色是否存在
         roleValidator.checkRoleIds(updateUserRoleDTO.getRoleIds());
@@ -90,6 +91,8 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
         // 3. 如果boardId存在 则校验boardId是否存在
         if (updateUserRoleDTO.getBoardIds() != null && !updateUserRoleDTO.getBoardIds().isEmpty())
             boardValidator.checkBoardIds(updateUserRoleDTO.getBoardIds());
+        AdminNote.add("before", roleNames(userRoleService.getRoleIdsByUserId(updateUserRoleDTO.getUserId())));
+        AdminNote.add("after", roleNames(updateUserRoleDTO.getRoleIds()));
         // 4. 更新用户角色 user_role board_poster
         userRoleService.deleteUserRolesByUserId(updateUserRoleDTO.getUserId());
         userRoleService.addUserRoles(updateUserRoleDTO.getRoleIds()
@@ -114,6 +117,7 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
     public ResponseEntity<ResultFormat> updateRolePermission(UpdateRolePermissionDTO dto) {
 
         Role role = roleValidator.checkRoleId(dto.getRoleId());
+        AdminNote.about(Integer.valueOf(1).equals(role.getBuildin()) ? role.getName() : dto.getRoleName().trim());
         // 看的是它现在的级别，不是传上来的
         roleValidator.checkLevel(role.getLevel());
         List<Permission> chosen = permissionValidator.checkGrantable(dto.getPermissionIds());
@@ -138,6 +142,7 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
     @Override
     public ResponseEntity<ResultFormat> addNewRole(AddNewRoleDTO dto) {
 
+        AdminNote.about(dto.getRoleName().trim());
         roleValidator.checkRoleName(dto.getRoleName().trim());
         List<Permission> chosen = permissionValidator.checkGrantable(dto.getPermissionIds());
         Role role = RoleConverter.toRole(dto);
@@ -153,6 +158,7 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
     public ResponseEntity<ResultFormat> deleteRole(Long id) {
 
         Role role = roleValidator.checkRoleId(id);
+        AdminNote.about(role.getName());
         if (Integer.valueOf(1).equals(role.getBuildin()))
             throw new BusinessException(ResultCodeEnum.BUILDIN_ROLE_NOT_MODIFIABLE);
         roleValidator.checkLevel(role.getLevel());
@@ -162,6 +168,10 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
         userRoleService.deleteUserRolesByRoleId(id);
         roleService.deleteRoleById(id);
         return ResultResponse.success(null);
+    }
+
+    private List<String> roleNames(List<Long> ids) {
+        return roleService.getAllRoles().stream().filter(role -> ids.contains(role.getId())).map(Role::getName).toList();
     }
 
     /** 数字越小权力越大。身份有多大，看它最大的那个权限，不由人填。 */

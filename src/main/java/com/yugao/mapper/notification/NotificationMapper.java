@@ -18,10 +18,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
     LEFT JOIN notification_read r
         ON n.id = r.notification_id AND r.user_id = #{targetId}
     WHERE r.notification_id IS NULL
-      AND (
-        (n.target_id = #{targetId} AND n.status = 1)
-        OR ((n.type = 5 OR n.target_id = 0) AND n.status = 1)
-      )
+      AND n.target_id IN (#{targetId}, 0) AND n.status = 1
     ORDER BY n.create_time DESC
     """)
     List<Notification> getUnreadNotifications(
@@ -58,10 +55,7 @@ public interface NotificationMapper extends BaseMapper<Notification> {
     LEFT JOIN notification_read r
         ON n.id = r.notification_id AND r.user_id = #{targetId}
     WHERE r.notification_id IS NULL
-      AND (
-        (n.target_id = #{targetId} AND n.status = 1)
-        OR ((n.type = 5 OR n.target_id = 0) AND n.status = 1)
-      )
+      AND n.target_id IN (#{targetId}, 0) AND n.status = 1
     """)
     Long getUnreadNotificationCount(@Param("targetId") Long targetId);
 

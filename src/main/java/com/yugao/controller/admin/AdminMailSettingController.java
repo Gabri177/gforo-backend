@@ -1,5 +1,7 @@
 package com.yugao.controller.admin;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.system.TestMailDTO;
 import com.yugao.dto.system.UpdateMailSettingDTO;
 import com.yugao.exception.BusinessException;
@@ -34,6 +36,7 @@ public class AdminMailSettingController {
         return ResultResponse.success(mailSettingService.getSetting());
     }
 
+    @Logged(AdminActionEnum.MAIL_SAVE)
     @PutMapping
     public ResponseEntity<ResultFormat> updateSetting(@Validated @RequestBody UpdateMailSettingDTO dto) {
         mailSettingService.update(dto, SecurityUtils.mustGetLoginUserId());

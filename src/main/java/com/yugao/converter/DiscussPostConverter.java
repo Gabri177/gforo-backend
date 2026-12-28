@@ -1,6 +1,7 @@
 package com.yugao.converter;
 
 
+import com.yugao.util.security.SecurityUtils;
 import com.yugao.domain.post.DiscussPost;
 import com.yugao.dto.post.NewDiscussPostDTO;
 import com.yugao.enums.StatusEnum;
@@ -21,6 +22,7 @@ public class DiscussPostConverter {
         discussPost.setLastReplyTime(discussPost.getCreateTime());
         discussPost.setScore(0.0);
         discussPost.setBoardId(dto.getBoardId());
+        discussPost.setVia(SecurityUtils.getTokenName());
         return discussPost;
     }
 
@@ -35,6 +37,8 @@ public class DiscussPostConverter {
         simpleDiscussPostVO.setScore(dto.getScore());
         simpleDiscussPostVO.setBoardId(dto.getBoardId());
         simpleDiscussPostVO.setLastReplyTime(dto.getLastReplyTime());
+        simpleDiscussPostVO.setLocked(dto.getLocked());
+        simpleDiscussPostVO.setWrittenTime(dto.getWrittenTime());
         return simpleDiscussPostVO;
     }
 }

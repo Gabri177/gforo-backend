@@ -1,5 +1,7 @@
 package com.yugao.controller.report;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.report.HandleReportDTO;
 import com.yugao.dto.report.ReportDTO;
 import com.yugao.enums.StatusEnum;
@@ -37,6 +39,7 @@ public class ReportController {
         return reportBusinessService.getAllReport(currentPage, pageSize, StatusEnum.fromValue(status));
     }
 
+    @Logged(AdminActionEnum.REPORT_HANDLE)
     @PreAuthorize("hasAnyAuthority('report:handle:any')")
     @PutMapping("/handle")
     public ResponseEntity<ResultFormat> handleReport(

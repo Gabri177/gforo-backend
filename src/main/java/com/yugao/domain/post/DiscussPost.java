@@ -1,5 +1,8 @@
 package com.yugao.domain.post;
 
+import com.yugao.enums.PlayKindEnum;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -41,6 +44,23 @@ public class DiscussPost {
     private Long boardId; // 板块Id
     private Date lastReplyTime; // 最近一次回复，没人回复时等于发帖时间
     private Long lastReplyUserId;
+
+    /** 下面几样只能单独改，更新整条时不写，免得把别人刚改的盖回去。管理员删的才有这两样 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Date deleteTime;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long deleteBy;
+    /** 锁上以后不能再回复 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Boolean locked;
+
+    /** 是哪种玩法，空就是普通帖子 */
+    private PlayKindEnum play;
+
+    /** 时间胶囊才有：当初是什么时候写的 */
+    private Date writtenTime;
+    /** 是哪个令牌代发的，自己发的是空的 */
+    private String via;
 
     public static DiscussPost createGhostDiscusspost() {
         DiscussPost discussPost = new DiscussPost();

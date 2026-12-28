@@ -9,7 +9,7 @@ import java.util.List;
 
 public interface PostService {
 
-    ResponseEntity<ResultFormat> getPostDetail(Long postId, Long currentPage, Integer pageSize, Boolean isAsc);
+    ResponseEntity<ResultFormat> getPostDetail(Long postId, Long currentPage, Integer pageSize, Boolean isAsc, Boolean onlyAuthor);
 
     ResponseEntity<ResultFormat> publishPost(NewDiscussPostDTO newDiscussPostDTO);
 

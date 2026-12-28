@@ -27,6 +27,12 @@ public class CommunitySettingDTO {
     @NotNull @Min(1) @Max(10000)
     private Integer dayMessages; // 一天最多发几条私信
 
+    @NotNull @Min(0) @Max(20)
+    private Integer treasures; // 每天在帖子里藏几块金砖，0 是不玩
+
+    @NotNull @Min(1) @Max(1000)
+    private Integer treasureBricks; // 一块金砖值多少砖
+
     @NotNull @Size(max = 10000)
     private String words; // 过滤词，一行一个
 

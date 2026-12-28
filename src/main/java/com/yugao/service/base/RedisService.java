@@ -1,5 +1,7 @@
 package com.yugao.service.base;
 
+import java.util.Map;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -18,6 +20,12 @@ public interface RedisService {
     boolean hasKey(String key);
 
     void delete(String key);
+
+    /** 原来没有才写上。同时来几次，只有一次返回 true。 */
+    boolean setIfAbsent(String key, String value);
+
+    /** 删掉，返回原来有没有。同时来几次，只有一次返回 true。 */
+    boolean remove(String key);
 
     void setTemporarilyByMinutes(String key, String value, long timeoutByMinutes);
 
@@ -54,5 +62,12 @@ public interface RedisService {
 
     void sRemove(String key, String value);
 
-}
 
+    <T> T parse(String json, Class<T> clazz);
+
+    /** 把 value 放进几个集合里，各留各的时间，只跑一趟。 */
+    void sAddAll(String value, Map<String, Duration> sets);
+
+    /** 总数和当天的数各加一，登录了的再记一下是谁，只跑一趟。 */
+    void countVisit(String totalKey, String dayKey, String peopleKey, Long userId, Duration keep);
+}

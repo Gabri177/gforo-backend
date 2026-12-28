@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class Quotes {
 
-    private static final Pattern QUOTE = Pattern.compile("(?<!!)\\[[^]\\n]+]\\(/post/(\\d{1,15})(?![\\w/-])(?:[?#][\\w=&%#-]*)?\\)");
+    private static final Pattern QUOTE = Pattern.compile("(?<!!)\\[[^]\\n]{1,400}+]\\(/post/(\\d{1,15})(?![\\w/-])(?:[?#][\\w=&%#-]*)?\\)");
 
     private final CommunityMapper mapper;
 

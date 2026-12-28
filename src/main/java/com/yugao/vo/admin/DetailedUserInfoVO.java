@@ -1,5 +1,6 @@
 package com.yugao.vo.admin;
 
+import com.yugao.vo.moderation.MuteVO;
 import com.yugao.enums.StatusEnum;
 import com.yugao.vo.auth.AccessControlVO;
 import lombok.Data;
@@ -38,4 +39,5 @@ public class DetailedUserInfoVO {
 
     private AccessControlVO accessControl;
 
+    private MuteVO mute; // 正在禁言才有
 }

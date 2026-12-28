@@ -1,5 +1,6 @@
 package com.yugao.service.data.notification.impl;
 
+import com.yugao.util.concurrent.AfterCommit;
 import org.springframework.beans.factory.ObjectProvider;
 import com.yugao.service.business.push.PushService;
 import com.yugao.service.handler.NoticeStream;
@@ -74,7 +75,7 @@ public class NotificationServiceImpl implements NotificationService {
         queryWrapper.eq(targetId == 0L, Notification::getType, NotificationTypeEnum.SYSTEM);
         queryWrapper.ne(Notification::getStatus, StatusEnum.DELETED);
         queryWrapper.orderBy(true, isAsc, Notification::getCreateTime);
-        Page<Notification> page = new Page<>(currentPage, pageSize);
+        Page<Notification> page = new Page<>(currentPage, pageSize, false);
         return notificationMapper.selectPage(page, queryWrapper).getRecords();
 
     }
@@ -82,7 +83,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public List<Notification> getReadNotifications(Long targetId, Integer currentPage, Integer pageSize) {
 
-        Page<Notification> page = new Page<>(currentPage, pageSize);
+        Page<Notification> page = new Page<>(currentPage, pageSize, false);
         List<Notification> list = notificationMapper.getReadNotifications(page, targetId);
         return list;
     }
@@ -90,7 +91,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public List<Notification> getUnreadNotifications(Long targetId, Integer currentPage, Integer pageSize) {
 
-        Page<Notification> page = new Page<>(currentPage, pageSize);
+        Page<Notification> page = new Page<>(currentPage, pageSize, false);
         List<Notification> list = notificationMapper.getUnreadNotifications(page, targetId);
         return list;
     }
@@ -109,8 +110,10 @@ public class NotificationServiceImpl implements NotificationService {
         Long count = notificationMapper.selectCount(queryWrapper);
         if (count == 0) {
             notificationMapper.insert(not);
-            noticeStream.changed(not.getTargetId());
-            push.getObject().notified(not);
+            AfterCommit.run(() -> {
+                noticeStream.changed(not.getTargetId());
+                push.getObject().notified(not);
+            });
         }
     }
 

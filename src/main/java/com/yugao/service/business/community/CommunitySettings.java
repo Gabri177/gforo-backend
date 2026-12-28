@@ -27,6 +27,8 @@ public class CommunitySettings {
     public static final String WORDS = "community.words";
     public static final String RULES = "community.rules";
     public static final String PRIVACY = "community.privacy";
+    public static final String TREASURES = "treasure.count";
+    public static final String TREASURE_BRICKS = "treasure.bricks";
 
     private final SystemSettingMapper mapper;
 
@@ -75,6 +77,16 @@ public class CommunitySettings {
         return number(DAY_MESSAGES, LimitRules.MESSAGE_DAY.max());
     }
 
+    /** 每天藏几块金砖，0 是不玩 */
+    public int treasures() {
+        return number(TREASURES, 3);
+    }
+
+    /** 一块金砖值多少砖 */
+    public int treasureBricks() {
+        return number(TREASURE_BRICKS, 30);
+    }
+
     public List<String> words() {
         return text(WORDS).lines().map(String::trim).filter(line -> !line.isEmpty()).distinct().toList();
     }
@@ -99,6 +111,8 @@ public class CommunitySettings {
         dto.setDayPosts(dayPosts());
         dto.setDayReplies(dayReplies());
         dto.setDayMessages(dayMessages());
+        dto.setTreasures(treasures());
+        dto.setTreasureBricks(treasureBricks());
         dto.setWords(String.join("\n", words()));
         dto.setRules(text(RULES));
         dto.setPrivacy(text(PRIVACY));
@@ -113,6 +127,8 @@ public class CommunitySettings {
         mapper.upsert(DAY_POSTS, dto.getDayPosts().toString(), operatorId);
         mapper.upsert(DAY_REPLIES, dto.getDayReplies().toString(), operatorId);
         mapper.upsert(DAY_MESSAGES, dto.getDayMessages().toString(), operatorId);
+        mapper.upsert(TREASURES, dto.getTreasures().toString(), operatorId);
+        mapper.upsert(TREASURE_BRICKS, dto.getTreasureBricks().toString(), operatorId);
         mapper.upsert(WORDS, dto.getWords().lines().map(String::trim).filter(line -> !line.isEmpty())
                 .distinct().collect(Collectors.joining("\n")), operatorId);
         mapper.upsert(RULES, dto.getRules().trim(), operatorId);

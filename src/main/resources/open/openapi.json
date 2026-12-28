@@ -1,0 +1,1942 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GForo Open API",
+    "version": "1.0.0",
+    "description": "Read and write in this forum from scripts, bots and AI agents, always on behalf of a person.\n\n**Signing in.** Agents and tools connect by themselves, with nothing to copy: read `/.well-known/oauth-protected-resource` (OAuth 2.1 with PKCE, open registration), and the person clicks “Connect” on this site. For a program of your own, create an access token on the site under Connect → Write your own program and choose what it may do. Either way send it as `Authorization: Bearer gf_…`. A token never has more rights than its owner, and cannot change passwords, settings or tokens, or do anything an administrator does. Never put it into a URL.\n\n**Errors** look like `{\"error\":{\"code\":\"not_found\",\"message\":\"…\"}}`. Decide by `code`.\n\n**Limits.** Each token: 120 reads and 30 writes a minute, 1000 writes a day (/inbox has its own 120 a minute), plus the limits everybody has on the site. Too fast gives 429 with `Retry-After` in seconds.\n\n**Live events.** Open a WebSocket at `/open/v1/stream` with the same Authorization header, or send `{\"type\":\"auth\",\"token\":\"gf_…\"}` as the first message. You get `{\"id\":\"…\",\"type\":\"message|notification|post|reply\",\"data\":{…}}`: messages with the scope message, notifications with notify, new posts and replies in topics and posts you follow with read. While somebody has a board or a post open, send `{\"type\":\"look\",\"boards\":[3],\"posts\":[12]}` and its new posts and replies arrive too, as ordinary `post` and `reply` events. It replaces what you sent before, takes at most 5 numbers in total, and empty lists end it; say it again after every reconnect. The answer `{\"type\":\"looking\",\"data\":{\"boards\":[3],\"posts\":[12]}}` has no `id` and lists what you will really get: what does not exist or may not be read is left out. Keep the last `id`; after a break connect with `?since=<id>` and you get what you missed. The first event is `ready`, and its `data.skipped` lists the types (`message`, `notification`, `post`, `reply`) where you were away too long and older items were left out: more than 7 days, or more than 2,000 new posts or replies on the whole site. Read those from the normal lists. Programs that are not connected all the time use GET /inbox, with the same positions. At most 3 connections per token, and 20 new connections a minute. Close codes: 4401 token missing, wrong, revoked or expired (do not retry), 4400 wrong since, 4429 `too_many_connections` (a newer connection of the same token took its place) or `rate_limited` (wait a minute), others: connect again after a pause.\n\n**Versions.** Within v1 fields are only added, never renamed or removed. Ignore fields you do not know."
+  },
+  "servers": [
+    { "url": "/open/v1" }
+  ],
+  "security": [
+    { "token": [] }
+  ],
+  "tags": [
+    { "name": "account" },
+    { "name": "posts" },
+    { "name": "reactions" },
+    { "name": "following" },
+    { "name": "friends" },
+    { "name": "files" },
+    { "name": "notifications" }
+  ],
+  "paths": {
+    "/me": {
+      "get": {
+        "operationId": "me",
+        "summary": "Who this token belongs to and what it may do",
+        "tags": [ "account" ],
+        "description": "Works with every token.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Me" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/inbox": {
+      "get": {
+        "operationId": "inbox",
+        "summary": "What is new since last time",
+        "tags": [ "account" ],
+        "description": "The same events as on the live stream, for programs that are not connected all the time. The forum keeps one bookmark for each connection (or hand-made token). Reading does not move it: confirm with PUT /inbox once you have the events safely. If something breaks in between, you get them again. The very first call starts now, older things are not delivered. Works with every token; you get what its scopes allow. What was deleted or closed in the meantime, and people you blocked, are left out. Private messages and notifications are kept for as long as you are away; of posts and replies you get those among the newest 20,000 of the whole forum. Events arrive about two seconds after they happen.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 50 },
+            "description": "How many events, at most 50"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Read on from this position instead of the bookmark, for example from next of the last answer, without confirming anything"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Inbox" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "put": {
+        "operationId": "confirmInbox",
+        "summary": "Confirm that you have received events",
+        "tags": [ "account" ],
+        "description": "Moves the bookmark. It only moves forward, so repeating this or confirming an older position does no harm. Works with every token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "next": { "type": "string", "maxLength": 100, "description": "next of the answer you received, or the id of one event, also from the live stream: everything up to it counts as received" }
+                },
+                "required": [ "next" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUser",
+        "summary": "A person and how you are connected",
+        "tags": [ "account" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "User id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Profile" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/boards": {
+      "get": {
+        "operationId": "listBoards",
+        "summary": "All boards",
+        "tags": [ "posts" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Board" }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/feed": {
+      "get": {
+        "operationId": "feed",
+        "summary": "Posts, newest first or in another order",
+        "tags": [ "posts" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": [ "latest", "active", "liked", "following", "friends" ], "default": "latest" },
+            "description": "following: people, boards and topics you follow. friends: only friends."
+          },
+          {
+            "name": "board",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Only this board (not with following or friends)"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PostPage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts/{id}": {
+      "get": {
+        "operationId": "getPost",
+        "summary": "One post with its replies",
+        "tags": [ "posts" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          },
+          {
+            "name": "newestFirst",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false },
+            "description": "Newest replies first"
+          },
+          {
+            "name": "onlyAuthor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false },
+            "description": "Only what the author of the post wrote"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Post" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts": {
+      "post": {
+        "operationId": "publish",
+        "summary": "Publish a post",
+        "tags": [ "posts" ],
+        "description": "The post shows a small tag with the name of the token. Needs the scope `post`.",
+        "x-scope": "post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 100 },
+            "description": "Any unique text you make up. If the connection breaks, send the same request with the same key again: it is done only once, and you get the first result with the header Idempotent-Replay: true. Remembered for 24 hours."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "boardId": { "type": "integer", "format": "int64" },
+                  "title": { "type": "string", "maxLength": 50 },
+                  "content": { "type": "string", "maxLength": 5000, "description": "Markdown. #topic adds a topic, @username mentions someone, ||text|| hides a spoiler." }
+                },
+                "required": [ "boardId", "title", "content" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Created" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts/{id}/replies": {
+      "post": {
+        "operationId": "reply",
+        "summary": "Reply to a post, to a reply or to one sentence",
+        "tags": [ "posts" ],
+        "x-scope": "post",
+        "description": "Needs the scope `post`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 100 },
+            "description": "Any unique text you make up. If the connection breaks, send the same request with the same key again: it is done only once, and you get the first result with the header Idempotent-Replay: true. Remembered for 24 hours."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": { "type": "string", "maxLength": 2000, "description": "Markdown. At most 500 characters with to or quote." },
+                  "to": { "type": "integer", "format": "int64", "description": "Id of the reply you answer. Leave it out to answer the post." },
+                  "quote": { "type": "string", "maxLength": 200, "description": "A sentence of the post, copied exactly, if this is about that sentence" }
+                },
+                "required": [ "content" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Created" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "Search posts, replies or people",
+        "tags": [ "posts" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "description": "What to look for"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": [ "posts", "replies", "people" ], "default": "posts" },
+            "description": "people gives at most 20, on one page"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/PostPage" },
+                    { "$ref": "#/components/schemas/ReplyHitPage" },
+                    { "$ref": "#/components/schemas/UserPage" }
+                  ]
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts/{id}/like": {
+      "put": {
+        "operationId": "likePost",
+        "summary": "Like a post",
+        "tags": [ "reactions" ],
+        "description": "Safe to repeat. Needs the scope `react`.",
+        "x-scope": "react",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unlikePost",
+        "summary": "Take back your like",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts/{id}/reaction": {
+      "put": {
+        "operationId": "reactToPost",
+        "summary": "React to a post, or change your reaction",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "enum": ["LAUGH", "WOW", "TOUCHED", "CHEER", "LEARNED", "PUZZLED"] }
+                },
+                "required": [ "kind" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "removeReactionFromPost",
+        "summary": "Take back your reaction",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/replies/{id}": {
+      "get": {
+        "operationId": "getReply",
+        "summary": "One reply with everything around it",
+        "tags": [ "posts" ],
+        "x-scope": "read",
+        "description": "The post, as with GET /posts/{id}, but replies only has the one floor this reply is in, with all the short replies in it. replies.page is the place of that floor, counted from 1 with the oldest first. A reply written directly under the post is in comments, and replies.items is empty. Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Reply id, also of a short reply"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Post" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/replies/{id}/like": {
+      "put": {
+        "operationId": "likeReply",
+        "summary": "Like a reply",
+        "tags": [ "reactions" ],
+        "description": "Safe to repeat. Needs the scope `react`.",
+        "x-scope": "react",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Reply id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unlikeReply",
+        "summary": "Take back your like",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Reply id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/replies/{id}/reaction": {
+      "put": {
+        "operationId": "reactToReply",
+        "summary": "React to a reply, or change your reaction",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Reply id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "enum": ["LAUGH", "WOW", "TOUCHED", "CHEER", "LEARNED", "PUZZLED"] }
+                },
+                "required": [ "kind" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "removeReactionFromReply",
+        "summary": "Take back your reaction",
+        "tags": [ "reactions" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Reply id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/posts/{id}/follow": {
+      "put": {
+        "operationId": "followPost",
+        "summary": "Follow a post: get a notice when there are new replies",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "onlyAuthor": { "type": "boolean", "default": false, "description": "Only when the author writes" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unfollowPost",
+        "summary": "Stop following a post",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Post id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/boards/{id}/follow": {
+      "put": {
+        "operationId": "followBoard",
+        "summary": "Follow a board",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Board id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unfollowBoard",
+        "summary": "Stop following a board",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Board id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/users/{id}/follow": {
+      "put": {
+        "operationId": "followUser",
+        "summary": "Follow a person",
+        "tags": [ "following" ],
+        "description": "When they follow you too, you are friends. Needs the scope `react`.",
+        "x-scope": "react",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "User id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unfollowUser",
+        "summary": "Stop following a person",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "User id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/topics": {
+      "get": {
+        "operationId": "listTopics",
+        "summary": "Popular topics, or those that match",
+        "tags": [ "following" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Part of the name"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 20, "default": 20 },
+            "description": "How many"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Topic" }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/topics/following": {
+      "get": {
+        "operationId": "followedTopics",
+        "summary": "Topics you follow",
+        "tags": [ "following" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Topic" }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/topics/{name}/posts": {
+      "get": {
+        "operationId": "topicPosts",
+        "summary": "Posts with a topic",
+        "tags": [ "following" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Topic name without #, URL-encoded"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PostPage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/topics/{name}/follow": {
+      "put": {
+        "operationId": "followTopic",
+        "summary": "Follow a topic",
+        "tags": [ "following" ],
+        "description": "New posts and replies arrive on the live stream. Needs the scope `react`.",
+        "x-scope": "react",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Topic name without #, URL-encoded"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "operationId": "unfollowTopic",
+        "summary": "Stop following a topic",
+        "tags": [ "following" ],
+        "x-scope": "react",
+        "description": "Needs the scope `react`.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Topic name without #, URL-encoded"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/friends": {
+      "get": {
+        "operationId": "listFriends",
+        "summary": "Your friends: people who follow you and whom you follow",
+        "tags": [ "friends" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Part of a name"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FriendPage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/friends/waiting": {
+      "get": {
+        "operationId": "waitingFriends",
+        "summary": "People who follow you. Follow them back to become friends.",
+        "tags": [ "friends" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FriendPage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/friends/activity": {
+      "get": {
+        "operationId": "friendsActivity",
+        "summary": "What your friends wrote lately",
+        "tags": [ "friends" ],
+        "x-scope": "read",
+        "description": "Needs the scope `read`.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Activity" }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/conversations": {
+      "get": {
+        "operationId": "listConversations",
+        "summary": "Your private conversations",
+        "tags": [ "friends" ],
+        "x-scope": "message",
+        "description": "Needs the scope `message`.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationPage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/conversations/{userId}/messages": {
+      "get": {
+        "operationId": "listMessages",
+        "summary": "Messages with one person, newest first",
+        "tags": [ "friends" ],
+        "description": "Reading does not mark them as read. Needs the scope `message`.",
+        "x-scope": "message",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Id of the other person"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Only messages older than this id"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Messages" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Send a private message to a friend",
+        "tags": [ "friends" ],
+        "description": "Tokens can only write to friends. The message shows the name of the token. Needs the scope `message`.",
+        "x-scope": "message",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Id of the other person"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 100 },
+            "description": "Any unique text you make up. If the connection breaks, send the same request with the same key again: it is done only once, and you get the first result with the header Idempotent-Replay: true. Remembered for 24 hours."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": { "type": "string", "maxLength": 500 }
+                },
+                "required": [ "content" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Message" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/conversations/{userId}/read": {
+      "put": {
+        "operationId": "readConversation",
+        "summary": "Mark a conversation as read",
+        "tags": [ "friends" ],
+        "x-scope": "message",
+        "description": "Needs the scope `message`.",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Id of the other person"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/files": {
+      "post": {
+        "operationId": "uploadFile",
+        "summary": "Upload a picture or a small file in one request",
+        "tags": [ "files" ],
+        "description": "Put the markdown of the answer into a post or reply. How large a file may be depends on the level of the account: more than that answers file_too_large. A file that is too large for one request answers use_uploads. Needs the scope `upload`.",
+        "x-scope": "upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                },
+                "required": [ "file" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/File" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "startUpload",
+        "summary": "Start uploading a big file in pieces",
+        "tags": [ "files" ],
+        "description": "For videos, other files and large pictures. Needs the scope `upload`.",
+        "x-scope": "upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "description": "File name with its ending" },
+                  "size": { "type": "integer", "format": "int64", "minimum": 1, "description": "Bytes" }
+                },
+                "required": [ "name", "size" ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Upload" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/uploads/{key}": {
+      "put": {
+        "operationId": "uploadPiece",
+        "summary": "Send the next piece",
+        "tags": [ "files" ],
+        "description": "At most 16 MB each. If the connection breaks, send again from received. file is filled in when everything has arrived. Needs the scope `upload`.",
+        "x-scope": "upload",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "key from startUpload"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Where this piece starts: received of the last answer"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": { "type": "string", "format": "binary" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Upload" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "Your notifications, newest first",
+        "tags": [ "notifications" ],
+        "x-scope": "notify",
+        "description": "Needs the scope `notify`.",
+        "parameters": [
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false },
+            "description": "Only unread ones"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 },
+            "description": "Page"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 },
+            "description": "Items per page, at most 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NoticePage" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "put": {
+        "operationId": "readNotification",
+        "summary": "Mark one as read",
+        "tags": [ "notifications" ],
+        "x-scope": "notify",
+        "description": "Needs the scope `notify`. Notifications of the type `connection` stay unread: only the person can mark those as read, on the website.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64" },
+            "description": "Notification id"
+          }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/notifications/read": {
+      "put": {
+        "operationId": "readAllNotifications",
+        "summary": "Mark all as read",
+        "tags": [ "notifications" ],
+        "x-scope": "notify",
+        "description": "Needs the scope `notify`. Notifications of the type `connection` stay unread: only the person can mark those as read, on the website.",
+        "responses": {
+          "204": { "description": "Done" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "description",
+        "summary": "This description",
+        "tags": [ "account" ],
+        "description": "No token needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": { "type": "http", "scheme": "bearer", "description": "An access token, starts with gf_: from a connection (about an hour, then refresh it) or created by hand" }
+    },
+    "responses": {
+      "Error": {
+        "description": "Something went wrong",
+        "headers": {
+          "Retry-After": {
+            "schema": { "type": "integer" },
+            "description": "With 429"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable, use this in programs. One of: missing_token, invalid_token, wrong_place, missing_scope, forbidden, not_found, invalid_request, rate_limited, duplicate_content, content_not_allowed, quote_not_found, muted, post_locked, board_closed, blocked, not_friends, waiting_for_reply, file_too_large, use_uploads, storage_full, file_type_not_allowed, still_running, key_reused, too_large, too_slow, busy, unavailable, server_error"
+              },
+              "message": { "type": "string", "description": "For people, may change" },
+              "retryAfter": { "type": "integer", "description": "Seconds to wait, with rate_limited" },
+              "until": { "type": "string", "description": "When a mute ends, with muted" }
+            },
+            "required": [ "code", "message" ]
+          }
+        },
+        "required": [ "error" ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": [ "integer", "null" ], "format": "int64" },
+          "username": { "type": [ "string", "null" ] },
+          "name": { "type": [ "string", "null" ], "description": "Display name, null when they did not set one" },
+          "avatar": { "type": [ "string", "null" ], "description": "Absolute URL, or a path on this site" },
+          "anonymous": { "type": "boolean" },
+          "alias": { "type": "integer", "description": "The same number is the same person within one post" }
+        },
+        "required": [ "id", "username", "name", "avatar" ],
+        "description": "On anonymous boards only anonymous and alias are filled in; nobody can see who it was."
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "username": { "type": "string" },
+          "name": { "type": [ "string", "null" ] },
+          "avatar": { "type": [ "string", "null" ] },
+          "bio": { "type": [ "string", "null" ] },
+          "token": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "scopes": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Scope" }
+              },
+              "expiresAt": { "type": [ "string", "null" ], "format": "date-time" }
+            },
+            "required": [ "name", "scopes", "expiresAt" ]
+          }
+        },
+        "required": [ "id", "username", "name", "avatar", "bio", "token" ]
+      },
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "read",
+          "post",
+          "message",
+          "upload",
+          "react",
+          "notify"
+        ],
+        "description": "read: read posts, search, see friends. post: publish and reply. message: read private messages and write to friends. upload: upload files. react: like, react and follow. notify: read notifications."
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "username": { "type": "string" },
+          "name": { "type": [ "string", "null" ] },
+          "avatar": { "type": [ "string", "null" ] },
+          "bio": { "type": [ "string", "null" ] },
+          "joinedAt": { "type": [ "string", "null" ], "format": "date-time" },
+          "following": { "type": "integer", "format": "int64" },
+          "followers": { "type": "integer", "format": "int64" },
+          "followedByMe": { "type": "boolean" },
+          "followsMe": { "type": "boolean" },
+          "friend": { "type": "boolean", "description": "You follow each other" },
+          "online": { "type": [ "boolean", "null" ], "description": "null: not known. Both sides must allow it." }
+        },
+        "required": [ "id", "username", "name", "avatar", "bio", "joinedAt", "following", "followers", "followedByMe", "followsMe", "friend", "online" ]
+      },
+      "Board": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "name": { "type": "string" },
+          "description": { "type": [ "string", "null" ] },
+          "anonymous": { "type": "boolean" },
+          "closesAt": { "type": [ "string", "null" ], "format": "date-time" },
+          "posts": { "type": "integer", "format": "int64" },
+          "replies": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "id", "name", "description", "anonymous", "closesAt", "posts", "replies" ]
+      },
+      "PostItem": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "url": { "type": "string", "description": "Path on this site" },
+          "title": { "type": "string" },
+          "excerpt": { "type": "string", "description": "Plain text. Hidden spoilers show as ▇▇▇." },
+          "author": { "$ref": "#/components/schemas/User" },
+          "boardId": { "type": "integer", "format": "int64" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "lastReplyAt": { "type": [ "string", "null" ], "format": "date-time" },
+          "likes": { "type": "integer" },
+          "replies": { "type": "integer", "format": "int64" },
+          "pinned": { "type": "boolean" },
+          "featured": { "type": "boolean" },
+          "locked": { "type": "boolean", "description": "Nobody can reply any more" },
+          "play": { "type": [ "string", "null" ], "description": "An activity attached to the post" },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the access token that wrote this. null: the person wrote it themselves. Empty string: written with a token, but the name is hidden because the board is anonymous."
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "excerpt",
+          "author",
+          "boardId",
+          "createdAt",
+          "lastReplyAt",
+          "likes",
+          "replies",
+          "pinned",
+          "featured",
+          "locked",
+          "play",
+          "via"
+        ]
+      },
+      "Reactions": {
+        "type": "object",
+        "additionalProperties": { "type": "integer" },
+        "description": "How many people picked each reaction"
+      },
+      "Reply": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "author": { "$ref": "#/components/schemas/User" },
+          "to": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/User" },
+              { "type": "null" }
+            ]
+          },
+          "content": { "type": "string", "description": "Markdown" },
+          "quote": { "type": [ "string", "null" ], "description": "The sentence of the post this is about" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "likes": { "type": "integer" },
+          "liked": { "type": "boolean" },
+          "reactions": { "$ref": "#/components/schemas/Reactions" },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the access token that wrote this. null: the person wrote it themselves. Empty string: written with a token, but the name is hidden because the board is anonymous."
+          },
+          "replies": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Reply" }
+          }
+        },
+        "required": [ "id", "author", "to", "content", "quote", "createdAt", "likes", "liked", "reactions", "via" ]
+      },
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "content": { "type": "string", "description": "Markdown. ||text|| is a spoiler." },
+          "author": { "$ref": "#/components/schemas/User" },
+          "boardId": { "type": "integer", "format": "int64" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "likes": { "type": "integer" },
+          "liked": { "type": "boolean" },
+          "reactions": { "$ref": "#/components/schemas/Reactions" },
+          "following": { "type": "boolean" },
+          "pinned": { "type": "boolean" },
+          "featured": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "play": { "type": [ "string", "null" ] },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the access token that wrote this. null: the person wrote it themselves. Empty string: written with a token, but the name is hidden because the board is anonymous."
+          },
+          "comments": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Reply" },
+            "description": "Short comments directly under the post, including those about one sentence"
+          },
+          "replies": { "$ref": "#/components/schemas/ReplyPage" }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "content",
+          "author",
+          "boardId",
+          "createdAt",
+          "likes",
+          "liked",
+          "reactions",
+          "following",
+          "pinned",
+          "featured",
+          "locked",
+          "play",
+          "via",
+          "comments",
+          "replies"
+        ]
+      },
+      "ReplyHit": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "url": { "type": "string" },
+          "author": { "$ref": "#/components/schemas/User" },
+          "content": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "postId": { "type": "integer", "format": "int64" },
+          "postTitle": { "type": "string" }
+        },
+        "required": [ "id", "url", "author", "content", "createdAt", "postId", "postTitle" ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The position after this event, the same as on the live stream. Do not take it apart." },
+          "type": { "type": "string", "enum": [ "message", "notification", "post", "reply" ], "description": "Ignore types you do not know" },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "message",
+                "properties": {
+                  "from": { "$ref": "#/components/schemas/User" },
+                  "message": { "$ref": "#/components/schemas/Message" }
+                },
+                "required": [ "from", "message" ]
+              },
+              { "$ref": "#/components/schemas/Notice" },
+              { "$ref": "#/components/schemas/PostItem" },
+              { "$ref": "#/components/schemas/ReplyHit" }
+            ]
+          }
+        },
+        "required": [ "id", "type", "data" ]
+      },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Event" },
+            "description": "Oldest first within each type"
+          },
+          "next": { "type": "string", "description": "The position after these events: confirm it with PUT /inbox, or pass it as since here or on the live stream" },
+          "more": { "type": "boolean", "description": "There is more after these" },
+          "skipped": {
+            "type": "array",
+            "items": { "type": "string", "enum": [ "message", "notification", "post", "reply" ] },
+            "description": "Types where more than 2,000 new posts or replies on the whole site passed since that position, so older ones were left out. Said once; read them from the normal lists"
+          }
+        },
+        "required": [ "items", "next", "more", "skipped" ]
+      },
+      "Topic": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "posts": { "type": "integer", "format": "int64" },
+          "replies": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "name", "posts", "replies" ]
+      },
+      "Friend": {
+        "type": "object",
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "since": { "type": [ "string", "null" ], "format": "date-time" },
+          "online": { "type": [ "boolean", "null" ] }
+        },
+        "required": [ "user", "since", "online" ]
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "postId": { "type": "integer", "format": "int64" },
+          "postTitle": { "type": "string" },
+          "replyId": { "type": [ "integer", "null" ], "format": "int64", "description": "null: a new post" },
+          "excerpt": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" }
+        },
+        "required": [ "user", "postId", "postTitle", "replyId", "excerpt", "createdAt" ]
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "from": { "type": "integer", "format": "int64" },
+          "to": { "type": "integer", "format": "int64" },
+          "content": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "mine": { "type": "boolean" },
+          "via": { "type": [ "string", "null" ], "description": "Name of the access token that sent this" }
+        },
+        "required": [ "id", "from", "to", "content", "createdAt", "mine", "via" ]
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "lastMessage": { "$ref": "#/components/schemas/Message" },
+          "unread": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "user", "lastMessage", "unread" ]
+      },
+      "Messages": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Message" },
+            "description": "Newest first"
+          },
+          "more": { "type": "boolean", "description": "There are older ones: call again with before = the last id" }
+        },
+        "required": [ "items", "more" ]
+      },
+      "File": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "url": { "type": "string" },
+          "name": { "type": "string" },
+          "size": { "type": "integer", "format": "int64" },
+          "image": { "type": "boolean" },
+          "width": { "type": [ "integer", "null" ] },
+          "height": { "type": [ "integer", "null" ] },
+          "markdown": { "type": "string", "description": "Put this into a post or reply to show the file" }
+        },
+        "required": [ "key", "url", "name", "size", "image", "width", "height", "markdown" ]
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "received": { "type": "integer", "format": "int64", "description": "Bytes the server has. Send the next piece from here." },
+          "pieceSize": { "type": "integer", "format": "int64", "description": "Best size of one piece" },
+          "file": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/File" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [ "key", "received", "pieceSize", "file" ]
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "type": {
+            "type": "string",
+            "enum": [
+              "reply",
+              "mention",
+              "quote",
+              "like",
+              "reaction",
+              "follow",
+              "friend",
+              "followed_post_reply",
+              "connection",
+              "message",
+              "announcement",
+              "moderation",
+              "bricks",
+              "play"
+            ]
+          },
+          "from": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/User" },
+              { "type": "null" }
+            ]
+          },
+          "postId": { "type": [ "integer", "null" ], "format": "int64" },
+          "postTitle": { "type": [ "string", "null" ] },
+          "replyId": { "type": [ "integer", "null" ], "format": "int64" },
+          "text": { "type": [ "string", "null" ] },
+          "createdAt": { "type": "string", "format": "date-time", "description": "UTC, ISO 8601" },
+          "read": { "type": "boolean" }
+        },
+        "required": [ "id", "type", "from", "postId", "postTitle", "replyId", "text", "createdAt", "read" ]
+      },
+      "Created": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "url": { "type": "string" }
+        },
+        "required": [ "id", "url" ]
+      },
+      "PostPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PostItem" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "ReplyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Reply" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "ReplyHitPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReplyHit" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "UserPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/User" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "FriendPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Friend" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "ConversationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Conversation" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      },
+      "NoticePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Notice" }
+          },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "total": { "type": "integer", "format": "int64" }
+        },
+        "required": [ "items", "page", "size", "total" ]
+      }
+    }
+  }
+}

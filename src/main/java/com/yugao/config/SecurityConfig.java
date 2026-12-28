@@ -2,6 +2,8 @@ package com.yugao.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.SecurityWhiteListConstants;
+import com.yugao.filter.TokenAuthenticationFilter;
+import com.yugao.service.business.token.AccessTokens;
 import com.yugao.filter.JwtAuthenticationFilter;
 import com.yugao.service.limiter.Limits;
 import com.yugao.service.limiter.RequestLimitFilter;
@@ -24,16 +26,17 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final TokenAuthenticationFilter tokenAuthenticationFilter;
     private final RequestLimitFilter requestLimitFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, Limits limits, VisitorAddress visitorAddress, ObjectMapper objectMapper) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, AccessTokens accessTokens, Limits limits, VisitorAddress visitorAddress, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.tokenAuthenticationFilter = new TokenAuthenticationFilter(accessTokens, visitorAddress, objectMapper);
         this.requestLimitFilter = new RequestLimitFilter(limits, visitorAddress, objectMapper);
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        System.out.println("🔐 SecurityFilterChain 初始化中...");
         return http
                 .cors(cors -> cors.configure(http)) // 跨域配置
                 .csrf(AbstractHttpConfigurer::disable)  // 关闭 CSRF
@@ -44,6 +47,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated() // 其他请求需要身份认证
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class) // JWT 过滤器
+                .addFilterBefore(tokenAuthenticationFilter, JwtAuthenticationFilter.class) // 自己申请的令牌，只在开放接口里有用
                 .addFilterAfter(requestLimitFilter, JwtAuthenticationFilter.class) // 限次数，要先知道是谁
                 .build();
     }

@@ -25,7 +25,6 @@ public class CommentController {
     public ResponseEntity<ResultFormat> addCommentToPost(
             @Validated @RequestBody CommentToPostDTO commentToPostDTO){
 
-        System.out.println("addCommentToPost: " + commentToPostDTO);
         return commentBusinessService.addCommentToPost(commentToPostDTO);
     }
 
@@ -34,7 +33,6 @@ public class CommentController {
     public ResponseEntity<ResultFormat> addCommentToComment(
             @Validated @RequestBody CommentToCommentDTO commentToCommentDTO){
 
-        System.out.println("addCommentToComment: " + commentToCommentDTO);
         return commentBusinessService.addCommentToComment(commentToCommentDTO);
     }
 
@@ -44,7 +42,6 @@ public class CommentController {
     @PreAuthorize("hasAnyAuthority('comment:delete:own')")
     @DeleteMapping("/{commentId}")
     public ResponseEntity<ResultFormat> deleteComment(@PathVariable Long commentId){
-        System.out.println("deleteComment: " + commentId);
         return commentBusinessService.deleteComment(commentId);
     }
 
@@ -54,7 +51,6 @@ public class CommentController {
             @Validated({ValidationGroups.Comment.class})
             @RequestBody CommonContentDTO commonContentDTO
             ) {
-        System.out.println("updateComment: " + commonContentDTO);
         return commentBusinessService.updateComment(commonContentDTO);
     }
 

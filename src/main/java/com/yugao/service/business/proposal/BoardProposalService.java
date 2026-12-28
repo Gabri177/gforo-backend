@@ -1,5 +1,7 @@
 package com.yugao.service.business.proposal;
 
+import com.yugao.service.business.moderation.AdminNote;
+import com.yugao.service.business.moderation.MuteService;
 import com.yugao.service.business.community.ContentGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -57,6 +59,7 @@ public class BoardProposalService {
     private static final String NO_ICON = "-";
 
     private final ContentGuard contentGuard;
+    private final MuteService muteService;
     private final BoardProposalMapper proposalMapper;
     private final ProposalBackingMapper backingMapper;
     private final BoardMapper boardMapper;
@@ -70,6 +73,8 @@ public class BoardProposalService {
     }
 
     public void updateGoal(int goal, Long userId) {
+        AdminNote.add("before", goal());
+        AdminNote.add("after", goal);
         settingMapper.upsert(GOAL_KEY, String.valueOf(goal), userId);
     }
 
@@ -113,6 +118,7 @@ public class BoardProposalService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardProposalVO propose(Long userId, ProposeBoardDTO dto) {
         String name = dto.getName().trim();
+        muteService.check(userId);
         contentGuard.words(name, dto.getDescription());
         if (boardExists(name))
             throw new BusinessException(ResultCodeEnum.BOARD_NAME_TAKEN);
@@ -226,7 +232,10 @@ public class BoardProposalService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reject(Long operatorId, Long id, String note) {
-        close(lockOpen(id), ProposalStatusEnum.REJECTED, note.trim(), operatorId);
+        BoardProposal proposal = lockOpen(id);
+        AdminNote.about(proposal.getName());
+        AdminNote.add("note", note);
+        close(proposal, ProposalStatusEnum.REJECTED, note.trim(), operatorId);
     }
 
     public List<Long> findOverdue() {

@@ -1,0 +1,67 @@
+package com.yugao.enums;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/** 要记下来的管理操作。名字存进数据库，也直接给前端，前端按它显示文字。 */
+@Getter
+@RequiredArgsConstructor
+public enum AdminActionEnum {
+    POST_DELETE(Kind.CONTENT),
+    POST_RESTORE(Kind.CONTENT),
+    POST_TYPE(Kind.CONTENT),
+    POST_LOCK(Kind.CONTENT),
+    POST_UNLOCK(Kind.CONTENT),
+    COMMENT_DELETE(Kind.CONTENT),
+    COMMENT_RESTORE(Kind.CONTENT),
+    PASSAGE_DELETE(Kind.CONTENT),
+    FILE_DELETE(Kind.CONTENT),
+    REPORT_HANDLE(Kind.CONTENT),
+    AUTHOR_REVEAL(Kind.CONTENT),
+    CANVAS_WIPE(Kind.CONTENT),
+
+    USER_MUTE(Kind.PEOPLE),
+    USER_UNMUTE(Kind.PEOPLE),
+    USER_DISABLE(Kind.PEOPLE),
+    USER_ACTIVATE(Kind.PEOPLE),
+    USER_CLOSE(Kind.PEOPLE),
+    USER_PASSWORD(Kind.PEOPLE),
+    USER_LOGOUT(Kind.PEOPLE),
+    USER_ROLE(Kind.PEOPLE),
+    BRICK_GRANT(Kind.PEOPLE),
+    TITLE_GRANT(Kind.PEOPLE),
+    TITLE_REVOKE(Kind.PEOPLE),
+
+    ROLE_ADD(Kind.SITE),
+    ROLE_UPDATE(Kind.SITE),
+    ROLE_DELETE(Kind.SITE),
+    BOARD_ADD(Kind.SITE),
+    BOARD_UPDATE(Kind.SITE),
+    BOARD_CATEGORY(Kind.SITE),
+    PROPOSAL_REJECT(Kind.SITE),
+    PROPOSAL_GOAL(Kind.SITE),
+    ANNOUNCEMENT_ADD(Kind.SITE),
+    ANNOUNCEMENT_UPDATE(Kind.SITE),
+    ANNOUNCEMENT_DELETE(Kind.SITE),
+    ANNOUNCEMENT_ORDER(Kind.SITE),
+    TITLE_ADD(Kind.SITE),
+    TITLE_UPDATE(Kind.SITE),
+    TITLE_DELETE(Kind.SITE),
+    BROADCAST_SEND(Kind.SITE),
+    BROADCAST_UPDATE(Kind.SITE),
+    BROADCAST_DELETE(Kind.SITE),
+    COMMUNITY_SAVE(Kind.SITE),
+    MAIL_SAVE(Kind.SITE),
+    GOOGLE_SAVE(Kind.SITE),
+    UPLOAD_SAVE(Kind.SITE),
+    COMPRESS_SAVE(Kind.SITE),
+    MEDIA_RETRY(Kind.SITE),
+    MEDIA_OLDER_START(Kind.SITE),
+    MEDIA_OLDER_STOP(Kind.SITE),
+    AI_SAVE(Kind.SITE),
+    CONNECT_SAVE(Kind.SITE);
+
+    private final Kind kind;
+
+    public enum Kind { CONTENT, PEOPLE, SITE }
+}

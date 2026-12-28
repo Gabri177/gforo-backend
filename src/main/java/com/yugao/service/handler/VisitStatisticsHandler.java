@@ -1,5 +1,9 @@
 package com.yugao.service.handler;
 
+import org.springframework.dao.DataAccessException;
+import lombok.extern.slf4j.Slf4j;
+import java.time.Duration;
+import com.yugao.util.security.SecurityUtils;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.service.base.RedisService;
 import lombok.RequiredArgsConstructor;
@@ -7,8 +11,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class VisitStatisticsHandler {
@@ -16,15 +20,15 @@ public class VisitStatisticsHandler {
     private final RedisService redisService;
 
     public void recordVisit(Long userId) {
-        String pvKey = RedisKeyConstants.buildSystemPvKey(LocalDate.now());
-        redisService.increment(RedisKeyConstants.SYSTEM_PV_TOTAL, 1);
-        redisService.increment(pvKey, 1);
-        redisService.expire(pvKey, 7, TimeUnit.DAYS);
-
-        if (userId != null) {
-            String uvKey = RedisKeyConstants.buildSystemUvKey(LocalDate.now());
-            redisService.sAdd(uvKey, userId.toString());
-            redisService.expire(uvKey, 7, TimeUnit.DAYS);
+        // 程序拿令牌来看的，不算有人来过
+        if (SecurityUtils.getTokenName() != null)
+            return;
+        LocalDate today = LocalDate.now();
+        try {
+            redisService.countVisit(RedisKeyConstants.SYSTEM_PV_TOTAL, RedisKeyConstants.buildSystemPvKey(today),
+                    RedisKeyConstants.buildSystemUvKey(today), userId, Duration.ofDays(7));
+        } catch (DataAccessException e) {
+            log.debug("少记了一次访问：{}", e.getMessage()); // 不能因为这个就不让人看帖子
         }
     }
 

@@ -1,11 +1,16 @@
 package com.yugao.service.business.file;
 
+import com.yugao.service.business.moderation.AdminNote;
+import com.yugao.service.business.file.light.FileStore;
+import com.yugao.service.business.file.light.MediaService;
+import com.yugao.vo.file.FileStateVO;
 import com.yugao.vo.file.UploadProgressVO;
 import com.yugao.vo.file.FileLimitVO;
-import com.yugao.mapper.title.TitleMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yugao.domain.file.UploadFile;
+import com.yugao.domain.file.UploadSize;
+import com.yugao.enums.LightEnum;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.mapper.file.UploadFileMapper;
@@ -14,10 +19,8 @@ import com.yugao.vo.file.UploadFileVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
@@ -34,7 +37,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
-import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -44,9 +47,10 @@ import java.util.Set;
 public class FileService {
 
     private static final long MB = 1024 * 1024;
-    private static final int MAX_NAME = 100;
     /** 再大的图，看的人的浏览器会吃不消 */
     private static final int MAX_SIDE = 16_000;
+    /** 一页里最多问这么多个视频 */
+    private static final int MAX_STATES = 50;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** 能在页面里直接播放的 */
@@ -60,6 +64,9 @@ public class FileService {
             "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub",
             "zip", "rar", "7z", "gz", "tar", "psd", "ai", "sketch", "fig", "ttf", "otf", "woff2");
 
+    /** 在页面里显示的图片。只有一块一块传的时候才看名字，传完还要看内容，见 ImageProbe */
+    private static final Set<String> IMAGES = Set.of("png", "jpg", "jpeg", "gif", "webp");
+
     /** 正在一块一块地传，还没传完 */
     private static final int UPLOADING = 2;
     /** 一块最大多少。前端每次传 8 MB */
@@ -68,86 +75,88 @@ public class FileService {
     private static final Duration ABANDONED = Duration.ofHours(12);
 
     private final UploadFileMapper fileMapper;
-    private final TitleMapper titleMapper;
+    private final UploadSettings settings;
+    private final TransactionTemplate transaction;
 
-    @Value("${gforo.files.dir}")
-    private Path dir;
-    @Value("${gforo.files.max-image-mb}")
-    private long maxImageMb;
-    @Value("${gforo.files.max-file-mb}")
-    private long maxFileMb;
-    @Value("${gforo.files.start-file-mb}")
-    private long startFileMb;
-    @Value("${gforo.files.quota-times}")
-    private long quotaTimes;
-
-    /** 单个文件最大能传多少 MB：看这个人有的称号，等级越高越大 */
-    private long fileMbOf(Long userId) {
-        Integer byTitle = titleMapper.selectFileMb(userId);
-        return Math.min(maxFileMb, Math.max(startFileMb, byTitle == null ? 0 : byTitle));
-    }
+    private final FileStore store;
+    private final MediaService media;
 
     public FileLimitVO limitOf(Long userId) {
-        long mb = fileMbOf(userId);
-        return new FileLimitVO(maxImageMb * MB, mb * MB, fileMapper.usedBy(userId), mb * quotaTimes * MB,
-                mb >= maxFileMb ? null : titleMapper.selectNextFileLevel(userId, mb));
+        UploadSize mine = settings.of(userId);
+        return new FileLimitVO(mine.imageMb() * MB, mine.fileMb() * MB, fileMapper.usedBy(userId), mine.spaceMb() * MB, settings.next(userId, mine));
     }
 
     private void checkSize(Long userId, long size, boolean image) {
-        long mb = fileMbOf(userId);
-        if (size > (image ? maxImageMb : mb) * MB)
+        UploadSize mine = settings.of(userId);
+        if (size > (image ? mine.imageMb() : mine.fileMb()) * MB)
             throw new BusinessException(ResultCodeEnum.FILE_TOO_LARGE);
-        if (fileMapper.usedBy(userId) + size > mb * quotaTimes * MB)
+        if (fileMapper.usedBy(userId) + size > mine.spaceMb() * MB)
             throw new BusinessException(ResultCodeEnum.FILE_QUOTA_EXCEEDED);
+    }
+
+    /** 同一个人同时传好几个时，一个一个地算，不然每一个都以为空间还够 */
+    private void insert(UploadFile file) {
+        transaction.executeWithoutResult(status -> {
+            fileMapper.lockOwner(file.getUserId());
+            checkSize(file.getUserId(), file.getSize(), file.getImage());
+            fileMapper.insert(file);
+        });
     }
 
     public UploadFileVO save(Long userId, MultipartFile upload) throws IOException {
         if (upload.isEmpty())
             throw new BusinessException(ResultCodeEnum.FILE_TYPE_NOT_ALLOWED);
-        String name = cleanName(upload.getOriginalFilename());
-        String extension = extensionOf(name);
+        String name = FileNames.clean(upload.getOriginalFilename());
+        String extension = FileNames.extensionOf(name);
         ImageProbe.Image image;
         try (InputStream content = upload.getInputStream()) {
             image = ImageProbe.probe(content);
         }
-        if (image != null && Math.max(image.width(), image.height()) > MAX_SIDE)
-            throw new BusinessException(ResultCodeEnum.FILE_TOO_LARGE);
+        checkSide(image);
         if (image == null && !MEDIA.containsKey(extension) && !DOCUMENTS.contains(extension))
             throw new BusinessException(ResultCodeEnum.FILE_TYPE_NOT_ALLOWED);
         checkSize(userId, upload.getSize(), image != null);
 
         UploadFile file = newFile(userId, name, upload.getSize(), 1);
-        if (image != null) {
-            file.setMime(image.mime());
-            file.setImage(true);
-            file.setWidth(image.width());
-            file.setHeight(image.height());
-        }
+        if (image != null)
+            describe(file, image);
 
-        Path path = pathOf(file.getFileKey());
+        Path path = store.path(file.getFileKey(), null);
         Files.createDirectories(path.getParent());
         try {
             upload.transferTo(path);
-            fileMapper.insert(file);
+            arrived(file, path);
+            insert(file);
         } catch (IOException | RuntimeException e) {
             Files.deleteIfExists(path);
             throw e;
         }
+        media.enqueue(file);
         return toVO(file);
+    }
+
+    /** 内容都到了，还没有人能看到：先去掉拍摄地点这些，再定要不要压小 */
+    private void arrived(UploadFile file, Path path) throws IOException {
+        if (file.getImage() || file.isVideo()) {
+            PrivateData.remove(path);
+            file.setSize(Files.size(path));
+        }
+        file.setLight(media.plan(file));
     }
 
     /**
      * 大一点的文件分成很多块传：断网了从断的地方接着传，也不受一次请求最多传多大、多久的限制。
-     * 图片不走这里，它们不大，而且要先看内容。
+     * 图片要看内容才知道是不是真的，所以传完再看一次。
      */
     public UploadProgressVO start(Long userId, String original, long size) {
-        String name = cleanName(original);
-        String extension = extensionOf(name);
-        if (!MEDIA.containsKey(extension) && !DOCUMENTS.contains(extension))
+        String name = FileNames.clean(original);
+        String extension = FileNames.extensionOf(name);
+        boolean image = IMAGES.contains(extension);
+        if (!image && !MEDIA.containsKey(extension) && !DOCUMENTS.contains(extension))
             throw new BusinessException(ResultCodeEnum.FILE_TYPE_NOT_ALLOWED);
-        checkSize(userId, size, false);
         UploadFile file = newFile(userId, name, size, UPLOADING);
-        fileMapper.insert(file);
+        file.setImage(image);
+        insert(file);
         return new UploadProgressVO(file.getFileKey(), 0, null);
     }
 
@@ -165,7 +174,7 @@ public class FileService {
             drain(content);
             return new UploadProgressVO(key, file.getSize(), toVO(file));
         }
-        Path path = pathOf(key);
+        Path path = store.path(key, null);
         Files.createDirectories(path.getParent());
         long received;
         try (FileChannel out = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
@@ -186,12 +195,48 @@ public class FileService {
                 throw new BusinessException(ResultCodeEnum.FILE_TOO_LARGE);
             received = offset + written;
             out.truncate(received);
+            // 马上写到磁盘上。攒在内存里等系统慢慢写，传 1 GB 的文件时会把容器的内存占满，后端会被系统关掉
+            out.force(false);
         }
         if (received < file.getSize())
             return new UploadProgressVO(key, received, null);
+        if (file.getImage())
+            lookAtImage(file, path);
+        arrived(file, path);
         file.setCreateTime(new Date());
-        fileMapper.finish(file.getId(), file.getCreateTime());
+        if (fileMapper.finish(file) > 0)
+            media.enqueue(file);
         return new UploadProgressVO(key, received, toVO(file));
+    }
+
+    /** 一块一块传来的图片，到齐了才能看。不是图片的，不留 */
+    private void lookAtImage(UploadFile file, Path path) throws IOException {
+        ImageProbe.Image image;
+        try (InputStream content = Files.newInputStream(path)) {
+            image = ImageProbe.probe(content);
+        }
+        try {
+            if (image == null)
+                throw new BusinessException(ResultCodeEnum.FILE_TYPE_NOT_ALLOWED);
+            checkSide(image);
+        } catch (BusinessException e) {
+            fileMapper.deleteById(file.getId());
+            Files.deleteIfExists(path);
+            throw e;
+        }
+        describe(file, image);
+    }
+
+    private static void checkSide(ImageProbe.Image image) {
+        if (image != null && Math.max(image.width(), image.height()) > MAX_SIDE)
+            throw new BusinessException(ResultCodeEnum.FILE_TOO_LARGE);
+    }
+
+    private static void describe(UploadFile file, ImageProbe.Image image) {
+        file.setMime(image.mime());
+        file.setImage(true);
+        file.setWidth(image.width());
+        file.setHeight(image.height());
     }
 
     /** 用不上的内容也要读完，不然连接会直接断掉，对方收不到回答 */
@@ -208,7 +253,7 @@ public class FileService {
         Instant before = Instant.now().minus(ABANDONED);
         for (UploadFile file : fileMapper.selectList(new LambdaQueryWrapper<UploadFile>()
                 .eq(UploadFile::getStatus, UPLOADING).lt(UploadFile::getCreateTime, Date.from(before)))) {
-            Path path = pathOf(file.getFileKey());
+            Path path = store.path(file.getFileKey(), null);
             if (Files.exists(path) && Files.getLastModifiedTime(path).toInstant().isAfter(before))
                 continue;
             fileMapper.deleteById(file.getId());
@@ -221,10 +266,13 @@ public class FileService {
         file.setFileKey(newKey());
         file.setUserId(userId);
         file.setName(name);
-        file.setMime(MEDIA.getOrDefault(extensionOf(name), "application/octet-stream"));
+        file.setMime(MEDIA.getOrDefault(FileNames.extensionOf(name), "application/octet-stream"));
         file.setSize(size);
         file.setImage(false);
         file.setDownloads(0);
+        file.setLight(LightEnum.NONE);
+        file.setPoster(false);
+        file.setPlayable(true);
         file.setStatus(status);
         file.setCreateTime(new Date());
         return file;
@@ -233,13 +281,23 @@ public class FileService {
     public UploadFile find(String key) {
         UploadFile file = fileMapper.selectOne(new LambdaQueryWrapper<UploadFile>()
                 .eq(UploadFile::getFileKey, key).eq(UploadFile::getStatus, 1));
-        if (file == null || !Files.isRegularFile(pathOf(file.getFileKey())))
+        if (file == null || !Files.isRegularFile(store.path(key, file.getVersion())))
             throw new BusinessException(ResultCodeEnum.FILE_NOT_FOUND);
         return file;
     }
 
-    public Resource open(UploadFile file) {
-        return new FileSystemResource(pathOf(file.getFileKey()));
+    /** 视频现在各是什么样，页面用来换成压好的。没有的、删掉的不回答 */
+    public List<FileStateVO> states(List<String> keys) {
+        List<String> known = keys.stream().filter(FileNames::isKey).distinct().limit(MAX_STATES).toList();
+        if (known.isEmpty())
+            return List.of();
+        List<UploadFile> files = fileMapper.selectList(new LambdaQueryWrapper<UploadFile>().in(UploadFile::getFileKey, known).eq(UploadFile::getStatus, 1));
+        // 压缩的容器没开着，就不说“正在转”，不然看的人会一直等
+        boolean working = files.stream().anyMatch(file -> file.getLight().isWaiting()) && media.isWorking();
+        return files.stream()
+                .map(file -> new FileStateVO(file.getFileKey(), FileServing.versionOf(file), working && file.getLight().isWaiting(),
+                        file.getLight().isWaiting() ? media.percent(file) : 100, file.getPlayable(), file.getPoster(),
+                        file.getName(), file.getSize(), file.getWidth(), file.getHeight(), file.getSeconds())).toList();
     }
 
     public void countDownload(UploadFile file) {
@@ -250,7 +308,7 @@ public class FileService {
         Page<UploadFile> rows = fileMapper.selectPage(new Page<>(page, size), new LambdaQueryWrapper<UploadFile>()
                 .eq(UploadFile::getUserId, userId).eq(UploadFile::getStatus, 1).orderByDesc(UploadFile::getId));
         return new UploadFilePageVO(rows.getTotal(), rows.getRecords().stream().map(FileService::toVO).toList(),
-                fileMapper.usedBy(userId), fileMbOf(userId) * quotaTimes * MB);
+                fileMapper.usedBy(userId), settings.of(userId).spaceMb() * MB, fileMapper.savedFor(userId));
     }
 
     /** 只能删自己的，除非有权限删别人的 */
@@ -259,14 +317,13 @@ public class FileService {
                 .eq(UploadFile::getFileKey, key).in(UploadFile::getStatus, 1, UPLOADING));
         if (file == null || !anyone && !file.getUserId().equals(userId))
             throw new BusinessException(ResultCodeEnum.FILE_NOT_FOUND);
+        AdminNote.about(file.getName());
+        if (file.getUserId().equals(userId))
+            AdminNote.skip();
         file.setStatus(0);
         fileMapper.updateById(file);
-        Files.deleteIfExists(pathOf(key));
-    }
-
-    private Path pathOf(String key) {
-        // 一个文件夹里放太多文件会变慢，按前两位分开放
-        return dir.toAbsolutePath().normalize().resolve(key.substring(0, 2)).resolve(key);
+        media.forget(key);
+        store.deleteAll(key);
     }
 
     private static String newKey() {
@@ -275,31 +332,10 @@ public class FileService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    static String extensionOf(String name) {
-        int dot = name.lastIndexOf('.');
-        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    /** 去掉路径和看不见的字符（有的字符能让 exe 看起来像 pdf），太长时从中间截，留住后缀 */
-    static String cleanName(String original) {
-        String name = (original == null ? "" : original).replaceAll(".*[/\\\\]", "")
-                .replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", "").trim();
-        if (name.isEmpty())
-            return "file";
-        if (name.length() <= MAX_NAME)
-            return name;
-        String extension = extensionOf(name);
-        String tail = extension.isEmpty() || extension.length() > 10 ? "" : "." + extension;
-        String head = name.substring(0, MAX_NAME - tail.length());
-        // 别把表情切成半个
-        if (Character.isHighSurrogate(head.charAt(head.length() - 1)))
-            head = head.substring(0, head.length() - 1);
-        return head + tail;
-    }
-
     private static UploadFileVO toVO(UploadFile file) {
         UploadFileVO vo = new UploadFileVO();
         BeanUtils.copyProperties(file, vo);
+        vo.setPending(file.getLight().isWaiting());
         return vo;
     }
 }

@@ -46,7 +46,7 @@ public class TokenHandler {
             if (session.getDeviceId().equals(deviceId) && session.getRefreshToken().equals(refreshToken)) {
 
                 if (session.getRefreshExpireTimestamp() < System.currentTimeMillis()) {
-                    sessionService.removeSession(userIdLong, session);
+                    sessionService.removeDevice(userIdLong, deviceId);
                     throw new BusinessException(ResultCodeEnum.REFRESHMENT_EXPIRED);
                 }
 
@@ -83,7 +83,7 @@ public class TokenHandler {
         deviceSession.setRefreshExpireTimestamp(refreshExpireAt);
 
         sessionService.updateSession(loginUser.getId(), deviceSession);
-        sessionService.keepSessionMax(loginUser.getId(), 3);
+        sessionService.keepDevices(loginUser.getId(), 3);
 
         // 返回token
         TokenInfoVO tokenInfoVO = new TokenInfoVO();
@@ -108,21 +108,13 @@ public class TokenHandler {
             session.getAccessExpireTimestamp() > System.currentTimeMillis()) {
 
                 onlineUserHandler.recordOnline(userId);
-                System.out.println("在线用户: " + userId);
                 return true;
             }
         }
         return false;
     }
 
-    public void forceLogout(Long userId, String deviceId){
-
-        Set<DeviceSession> sessions = sessionService.getSessions(userId);
-        for (DeviceSession session : sessions) {
-            if (session.getDeviceId().equals(deviceId)) {
-                sessionService.removeSession(userId, session);
-                break;
-            }
-        }
+    public void forceLogout(Long userId, String deviceId) {
+        sessionService.removeDevice(userId, deviceId);
     }
 }

@@ -1,5 +1,6 @@
 package com.yugao.service.business.search;
 
+import com.yugao.service.business.anonymous.Anonymity;
 import com.yugao.converter.UserConverter;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
@@ -25,6 +26,7 @@ public class CommentSearchService {
     private final UserService userService;
     private final DiscussPostService discussPostService;
     private final TopicService topicService;
+    private final Anonymity anonymity;
 
     public CommentHitsVO search(String keyword, int page, int size) {
         CommentHitsVO vo = new CommentHitsVO();
@@ -50,12 +52,13 @@ public class CommentSearchService {
                 .stream().collect(Collectors.toMap(User::getId, Function.identity()));
         Map<Long, DiscussPost> posts = discussPostService.getDiscussPostsByIds(comments.stream().map(Comment::getPostId).distinct().toList())
                 .stream().collect(Collectors.toMap(DiscussPost::getId, Function.identity()));
+        Anonymity.Masks masks = anonymity.of(posts.values());
         return comments.stream().filter(comment -> posts.containsKey(comment.getPostId())).map(comment -> {
             CommentHitsVO.Hit hit = new CommentHitsVO.Hit();
             hit.setId(comment.getId());
             hit.setContent(comment.getContent());
             hit.setCreateTime(comment.getCreateTime());
-            hit.setAuthor(UserConverter.toSimpleVO(users.get(comment.getUserId())));
+            hit.setAuthor(masks.show(comment.getPostId(), comment.getUserId(), users.get(comment.getUserId())));
             hit.setPostId(comment.getPostId());
             hit.setPostTitle(posts.get(comment.getPostId()).getTitle());
             hit.setBoardId(posts.get(comment.getPostId()).getBoardId());

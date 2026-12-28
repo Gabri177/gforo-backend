@@ -1,5 +1,7 @@
 package com.yugao.controller.admin;
 
+import com.yugao.enums.AdminActionEnum;
+import com.yugao.aspect.Logged;
 import com.yugao.dto.admin.ForceChangePasswordDTO;
 import com.yugao.result.ResultFormat;
 import com.yugao.service.business.admin.AdminUserService;
@@ -49,6 +51,7 @@ public class AdminUserController {
 
 
     // 超级管理员可以更改任意用户的密码
+    @Logged(AdminActionEnum.USER_PASSWORD)
     @PreAuthorize("hasAnyAuthority('user:password:change:any')")
     @PutMapping("/change-password/{userId}")
     public ResponseEntity<ResultFormat> changePassword(
@@ -60,6 +63,7 @@ public class AdminUserController {
 
 
     // 启用任意用户的账号
+    @Logged(AdminActionEnum.USER_ACTIVATE)
     @PreAuthorize("hasAnyAuthority('user:activate:any')")
     @PutMapping("/activate/{userId}")
     public ResponseEntity<ResultFormat> activateUser(
@@ -69,6 +73,7 @@ public class AdminUserController {
     }
 
     // 禁用任意用户的账号
+    @Logged(AdminActionEnum.USER_DISABLE)
     @PreAuthorize("hasAnyAuthority('user:disable:any')")
     @PutMapping("/disable/{userId}")
     public ResponseEntity<ResultFormat> disableUser(
@@ -78,6 +83,7 @@ public class AdminUserController {
     }
 
     // 删除任意的用户 超级管理员的权利
+    @Logged(AdminActionEnum.USER_CLOSE)
     @PreAuthorize("hasAnyAuthority('user:delete:any')")
     @DeleteMapping("/delete/{userId}")
     public ResponseEntity<ResultFormat> deleteUser(
@@ -87,6 +93,7 @@ public class AdminUserController {
     }
 
     // 登出任意的用户 超级管理员的权利
+    @Logged(AdminActionEnum.USER_LOGOUT)
     @PreAuthorize("hasAnyAuthority('user:logout:any')")
     @DeleteMapping("/logout/{userId}")
     public ResponseEntity<ResultFormat> logout(

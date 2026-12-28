@@ -1,5 +1,13 @@
 package com.yugao.service.business.admin.impl;
 
+import com.yugao.service.business.token.AccessTokens;
+import com.yugao.service.business.anonymous.Anonymity;
+import java.util.Map;
+import com.yugao.dto.moderation.MuteDTO;
+import com.yugao.vo.moderation.MuteVO;
+import com.yugao.service.business.moderation.ModerationNotifier;
+import com.yugao.service.business.moderation.MuteService;
+import com.yugao.service.business.moderation.AdminNote;
 import com.yugao.service.business.session.SessionService;
 import com.yugao.domain.user.User;
 import com.yugao.dto.admin.ForceChangePasswordDTO;
@@ -39,10 +47,14 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final PermissionHandler permissionHandler;
     private final UserHandler userHandler;
     private final SessionService sessionService;
+    private final AccessTokens accessTokens;
+    private final MuteService muteService;
+    private final ModerationNotifier notifier;
+    private final Anonymity anonymity;
 
     /** 只能管身份比自己低的人，否则管理员可以改站长的密码 */
     private void checkRank(Long userId) {
-        userValidator.validateUserIdExists(userId);
+        AdminNote.about(userValidator.validateUserIdExists(userId));
         if (permissionHandler.getUserRoleLevel(userId) <= SecurityUtils.getUserLevel())
             throw new BusinessException(ResultCodeEnum.ROLE_LEVEL_NOT_ENOUGH);
     }
@@ -60,8 +72,8 @@ public class AdminUserServiceImpl implements AdminUserService {
                         .map((item) -> {
                             DetailedUserInfoVO detailedUserInfoVO = new DetailedUserInfoVO();
                             BeanUtils.copyProperties(item, detailedUserInfoVO);
-                            detailedUserInfoVO.setPostCount(discussPostService.getDiscussPostRows(item.getId(), 0L));
-                            detailedUserInfoVO.setCommentCount(commentService.getCommentCountByUserId(item.getId()));
+                            detailedUserInfoVO.setPostCount(anonymity.openPosts(item.getId()));
+                            detailedUserInfoVO.setCommentCount(anonymity.openReplies(item.getId()));
                             detailedUserInfoVO.setAccessControl(voBuilder.buildAccessControlVO(item.getId()));
                             return detailedUserInfoVO;
                         })
@@ -69,7 +81,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         detailUserInfoPageVO.setCurrentPage(currentPage);
         detailUserInfoPageVO.setLimit(pageSize);
         detailUserInfoPageVO.setTotalRows(userService.getUserCountWithLowerLevel(currentId, roleLevel));
-        detailUserInfoPageVO.setUserInfoList(detailedUserInfoVOS);
+        detailUserInfoPageVO.setUserInfoList(withMutes(detailedUserInfoVOS));
         return ResultResponse.success(detailUserInfoPageVO);
     }
 
@@ -84,17 +96,16 @@ public class AdminUserServiceImpl implements AdminUserService {
                         .map((item) -> {
                             DetailedUserInfoVO detailedUserInfoVO = new DetailedUserInfoVO();
                             BeanUtils.copyProperties(item, detailedUserInfoVO);
-                            detailedUserInfoVO.setPostCount(discussPostService.getDiscussPostRows(item.getId(), 0L));
-                            detailedUserInfoVO.setCommentCount(commentService.getCommentCountByUserId(item.getId()));
+                            detailedUserInfoVO.setPostCount(anonymity.openPosts(item.getId()));
+                            detailedUserInfoVO.setCommentCount(anonymity.openReplies(item.getId()));
                             detailedUserInfoVO.setAccessControl(voBuilder.buildAccessControlVO(item.getId()));
                             return detailedUserInfoVO;
                         })
                         .toList();
-        System.out.println("users = " + detailedUserInfoVOS.stream().map(DetailedUserInfoVO::getId).toList());
         detailUserInfoPageVO.setCurrentPage(currentPage);
         detailUserInfoPageVO.setLimit(pageSize);
         detailUserInfoPageVO.setTotalRows(userService.getUserCountWithLowerLevel(currentId, roleLevel, username));
-        detailUserInfoPageVO.setUserInfoList(detailedUserInfoVOS);
+        detailUserInfoPageVO.setUserInfoList(withMutes(detailedUserInfoVOS));
 
         return ResultResponse.success(detailUserInfoPageVO);
     }
@@ -108,6 +119,7 @@ public class AdminUserServiceImpl implements AdminUserService {
             throw new BusinessException(ResultCodeEnum.USER_PASSWORD_UPDATE_ERROR);
         userHandler.updateUserCache(userId);
         sessionService.removeAllSessions(userId);
+        accessTokens.revokeAll(userId);
         return ResultResponse.success(null);
     }
 
@@ -128,6 +140,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         userHandler.updateUserCache(userId);
         // 不退出登录的话，已经登录的设备还能一直用
         sessionService.removeAllSessions(userId);
+        accessTokens.suspend(userId);
         return ResultResponse.success(null);
     }
 
@@ -139,6 +152,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         userHandler.updateUserCache(userId);
         // 不退出登录的话，已经登录的设备还能一直用
         sessionService.removeAllSessions(userId);
+        accessTokens.suspend(userId);
         return ResultResponse.success(null);
     }
 
@@ -147,5 +161,30 @@ public class AdminUserServiceImpl implements AdminUserService {
         checkRank(userId);
         sessionService.removeAllSessions(userId);
         return ResultResponse.success(null);
+    }
+
+    private List<DetailedUserInfoVO> withMutes(List<DetailedUserInfoVO> people) {
+        Map<Long, MuteVO> mutes = muteService.current(people.stream().map(DetailedUserInfoVO::getId).toList());
+        people.forEach(person -> person.setMute(mutes.get(person.getId())));
+        return people;
+    }
+
+    @Override
+    public MuteVO mute(Long userId, MuteDTO dto) {
+        checkRank(userId);
+        MuteVO mute = muteService.mute(SecurityUtils.mustGetLoginUserId(), userId, dto.getHours(), dto.getReason());
+        AdminNote.add("hours", dto.getHours());
+        AdminNote.add("reason", mute.reason());
+        notifier.send(userId, "MUTED", Map.of("until", mute.until(), "reason", mute.reason()));
+        return mute;
+    }
+
+    @Override
+    public void unmute(Long userId) {
+        checkRank(userId);
+        if (muteService.lift(userId))
+            notifier.send(userId, "UNMUTED", Map.of());
+        else
+            AdminNote.skip();
     }
 }

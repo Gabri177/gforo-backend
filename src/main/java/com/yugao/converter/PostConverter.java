@@ -31,6 +31,8 @@ public class PostConverter {
         vo.setType(discussPost.getType());
         vo.setBoardId(discussPost.getBoardId());
         vo.setAuthorTitle(authorTitle);
+        vo.setLocked(discussPost.getLocked());
+        vo.setWrittenTime(discussPost.getWrittenTime());
         return vo;
     }
 
@@ -64,6 +66,7 @@ public class PostConverter {
         vo.setScore(discussPost.getScore());
         vo.setBoardId(discussPost.getBoardId());
         vo.setContent(discussPost.getContent());
+        vo.setLocked(discussPost.getLocked());
         return vo;
     }
 }

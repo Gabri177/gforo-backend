@@ -22,6 +22,9 @@ public class PrivateMessage {
 
     private Boolean isRead;
 
+    /** 是哪个令牌代发的，自己发的是空的 */
+    private String via;
+
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 }

@@ -8,16 +8,16 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /** 看文件内容判断是不是图片，并读出宽高。不看文件名，改了后缀也骗不过去。 */
-final class ImageProbe {
+public final class ImageProbe {
 
-    record Image(String mime, int width, int height) {
+    public record Image(String mime, int width, int height) {
     }
 
     private ImageProbe() {
     }
 
     /** @return 不是支持的图片，或者图片头坏了，返回 null */
-    static Image probe(InputStream source) throws IOException {
+    public static Image probe(InputStream source) throws IOException {
         DataInputStream in = new DataInputStream(new BufferedInputStream(source));
         in.mark(64);
         byte[] head = in.readNBytes(30);
@@ -56,6 +56,7 @@ final class ImageProbe {
 
     private static Image jpeg(DataInputStream in) throws IOException {
         in.readUnsignedShort();
+        boolean onItsSide = false;
         while (true) {
             if (in.readUnsignedByte() != 0xff)
                 return null;
@@ -66,11 +67,19 @@ final class ImageProbe {
             if (marker == 0xda || marker == 0xd9)
                 return null;
             int length = in.readUnsignedShort();
+            if (length < 2)
+                return null;
             boolean frame = marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc;
             if (frame) {
                 in.readUnsignedByte();
-                int height = in.readUnsignedShort();
-                return new Image("image/jpeg", in.readUnsignedShort(), height);
+                int height = in.readUnsignedShort(), width = in.readUnsignedShort();
+                return onItsSide ? new Image("image/jpeg", height, width) : new Image("image/jpeg", width, height);
+            }
+            // 手机竖着拍的，存的是横着的，另外记一笔要转多少。浏览器会转正，所以宽高也要按转正以后的
+            if (marker == 0xe1) {
+                byte[] note = in.readNBytes(length - 2);
+                onItsSide |= PrivateData.orientation(note) >= 5;
+                continue;
             }
             in.skipNBytes(length - 2L);
         }

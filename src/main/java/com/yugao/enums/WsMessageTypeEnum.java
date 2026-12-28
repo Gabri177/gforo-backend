@@ -22,6 +22,8 @@ public enum WsMessageTypeEnum {
     CHAT_LIMIT( "CHAT_LIMIT", "聊天限制"),
     CHAT_BLOCKED( "CHAT_BLOCKED", "其中一方拉黑了另一方"),
     CHAT_TOO_FAST( "CHAT_TOO_FAST", "发得太快"),
+    CHAT_MUTED( "CHAT_MUTED", "正在禁言"),
+    CHAT_FRIENDS_ONLY( "CHAT_FRIENDS_ONLY", "对方只收好友的私信"),
     NEW_TITLE( "NEW_TITLE", "新称号"),;
 
     private final String code;

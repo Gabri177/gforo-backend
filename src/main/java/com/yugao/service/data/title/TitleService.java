@@ -1,5 +1,8 @@
 package com.yugao.service.data.title;
 
+import java.util.Map;
+import java.util.Collection;
+import com.yugao.enums.TitleConditionTypeEnum;
 import com.yugao.domain.title.Title;
 import com.yugao.vo.title.ManagedTitleVO;
 
@@ -9,7 +12,13 @@ public interface TitleService {
 
     Title findTitleByUserId(Long userId);
 
+    /** 每个人正戴着的称号，没戴的给默认的 */
+    Map<Long, Title> findTitlesByUserIds(Collection<Long> userIds);
+
     List<Title> getAllExpTitles();
+
+    /** 按要求从低到高 */
+    List<Title> getTitlesByCondition(TitleConditionTypeEnum type);
 
     List<Title> getAllTitlesExceptExp();
 

@@ -1,5 +1,7 @@
 package com.yugao.domain.comment;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -51,4 +53,15 @@ public class Comment {
     private Date createTime;
 
     private Long postId;
+
+    /** 段评才有：在说原文里的哪一句 */
+    private String quote;
+    /** 是哪个令牌代发的，自己发的是空的 */
+    private String via;
+
+    /** 下面几样只能单独改，更新整条时不写，免得把别人刚改的盖回去。管理员删的才有这两样 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Date deleteTime;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long deleteBy;
 }
