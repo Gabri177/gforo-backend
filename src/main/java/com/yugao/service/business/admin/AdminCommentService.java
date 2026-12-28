@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 
 public interface AdminCommentService {
 
-    ResponseEntity<ResultFormat> getCommentList(Long boardId, Long currentPage, Integer pageSize, Boolean isAsc);
+    ResponseEntity<ResultFormat> getCommentList(Long boardId, int page, int size);
 
     ResponseEntity<ResultFormat> deleteComment(Long commentId);
 }

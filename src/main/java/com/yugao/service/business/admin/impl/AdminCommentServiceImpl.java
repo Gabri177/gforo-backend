@@ -1,5 +1,8 @@
 package com.yugao.service.business.admin.impl;
 
+import com.yugao.vo.comment.CommentHitsVO;
+import com.yugao.service.business.search.CommentSearchService;
+import com.yugao.mapper.comment.CommentMapper;
 import com.yugao.service.business.brick.BrickReward;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.post.DiscussPost;
@@ -29,18 +32,28 @@ public class AdminCommentServiceImpl implements AdminCommentService {
     private final BoardPosterService boardPosterService;
     private final EventHandler eventHandler;
     private final BrickReward brickReward;
+    private final CommentMapper commentMapper;
+    private final CommentSearchService commentSearch;
 
     @Override
-    public ResponseEntity<ResultFormat> getCommentList(Long boardId, Long currentPage, Integer pageSize, Boolean isAsc) {
+    public ResponseEntity<ResultFormat> getCommentList(Long boardId, int page, int size) {
 
-        LoginUser loginuser = SecurityUtils.getLoginUser();
-        if (loginuser == null)
+        LoginUser me = SecurityUtils.getLoginUser();
+        if (me == null)
             throw new BusinessException(ResultCodeEnum.USER_NOT_LOGIN);
-        if (boardId == 0L && loginuser.hasAuthority("comment:info:board"))
-            throw new BusinessException(ResultCodeEnum.NO_PERMISSION);
-        List<Long> postIdsInBoard = discussPostService.getDiscussPostIdsByBoardId(boardId);
-        List<Comment> comments = commentService.findCommentListByPostIds(postIdsInBoard, currentPage, pageSize, isAsc);
-        return ResultResponse.success(comments);
+        List<Long> boards = boardId == 0L ? null : List.of(boardId);
+        if (!me.hasAuthority("comment:info:any")) {
+            // 版主只看自己管的板块，0 就是自己管的全部
+            List<Long> mine = boardPosterService.getBoardIdsByUserId(me.getId());
+            if (boards != null && !mine.contains(boardId))
+                throw new BusinessException(ResultCodeEnum.NO_PERMISSION);
+            if (boards == null) boards = mine;
+        }
+        CommentHitsVO vo = new CommentHitsVO();
+        boolean none = boards != null && boards.isEmpty();
+        vo.setTotalRows(none ? 0L : commentMapper.countLatest(boards));
+        vo.setHits(none ? List.of() : commentSearch.hits(commentMapper.latest(boards, (long) (page - 1) * size, size)));
+        return ResultResponse.success(vo);
     }
 
     @Override

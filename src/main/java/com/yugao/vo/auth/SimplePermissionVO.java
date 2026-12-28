@@ -8,6 +8,7 @@ public class SimplePermissionVO {
 
     private Long id;
 
+    private String code;
     private String name;
 
     private String description;

@@ -40,10 +40,10 @@ public class RoleValidator {
 
         LoginUser loginUser = SecurityUtils.getLoginUser();
         Role role = roleService.getRoleById(roleId);
-        if (loginUser.getIsAdmin() && role.getBuildin() == 1)
-            throw new BusinessException(ResultCodeEnum.BUILDIN_ROLE_NOT_MODIFIABLE);
         if (role == null)
             throw new BusinessException(ResultCodeEnum.ROLE_NOT_EXISTS);
+        if (loginUser.getIsAdmin() && Integer.valueOf(1).equals(role.getBuildin()))
+            throw new BusinessException(ResultCodeEnum.BUILDIN_ROLE_NOT_MODIFIABLE);
         return role;
     }
 

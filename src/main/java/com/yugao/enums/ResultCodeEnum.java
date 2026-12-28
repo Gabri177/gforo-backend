@@ -110,6 +110,14 @@ public enum ResultCodeEnum {
     CATEGORY_NOT_FOUND(70044, "Category not found"),
     PUSH_NOT_SUPPORTED(70045, "This browser's push service is not supported"),
     ANNOUNCEMENT_NOT_FOUND(70046, "Announcement not found"),
+    GOOGLE_OFF(70047, "Google sign-in is turned off"),
+    GOOGLE_EXPIRED(70048, "This Google sign-in has expired, please start again"),
+    GOOGLE_UNREACHABLE(70049, "The server cannot reach Google"),
+    GOOGLE_REJECTED(70050, "Google does not accept this client ID or secret"),
+    GOOGLE_SECRET_REQUIRED(70051, "Enter the client secret for this client ID"),
+    GOOGLE_LINKED_ELSEWHERE(70052, "This Google account is linked to another member"),
+    GOOGLE_NEEDS_PASSWORD(70053, "Set a password before unlinking Google"),
+    GOOGLE_EMAIL_UNVERIFIED(70054, "The email of this Google account is not verified"),
 
 
     // 系统异常

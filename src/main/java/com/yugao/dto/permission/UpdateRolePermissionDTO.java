@@ -1,5 +1,6 @@
 package com.yugao.dto.permission;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -13,13 +14,11 @@ public class UpdateRolePermissionDTO {
     private Long roleId;
 
     @NotBlank(message = "Role name cannot be blank")
+    @Size(max = 20, message = "Role name is too long")
     private String roleName;
 
-    @NotBlank(message = "Role description cannot be blank")
+    @Size(max = 100, message = "Role description is too long")
     private String roleDescription;
-
-    @NotNull(message = "Role level cannot be null")
-    private Integer roleLevel;
 
     private List<Long> permissionIds;
 }

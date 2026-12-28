@@ -25,6 +25,9 @@ public interface RedisService {
 
     <T> T getObject(String key, Class<T> clazz);
 
+    /** 取出来就删掉，同时来两次也只有一次拿得到。没有时是 null。 */
+    <T> T takeObject(String key, Class<T> clazz);
+
     void increment(String key, int i);
 
     void decrement(String key, int i);

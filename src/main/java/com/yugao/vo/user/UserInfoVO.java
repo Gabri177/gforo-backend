@@ -37,4 +37,7 @@ public class UserInfoVO {
     private Integer expPoints;
 
     private SimpleTitleVO title;
+    // 下面两样只有本人看得到
+    private Boolean hasPassword;
+    private String googleEmail;
 }

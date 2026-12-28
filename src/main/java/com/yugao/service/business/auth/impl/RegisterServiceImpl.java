@@ -4,22 +4,17 @@ import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.converter.UserConverter;
 import com.yugao.domain.user.User;
-import com.yugao.domain.permission.UserRole;
 import com.yugao.dto.auth.ActiveAccountDTO;
 import com.yugao.dto.auth.UserRegisterDTO;
-import com.yugao.enums.RoleEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
 import com.yugao.service.base.RedisService;
 import com.yugao.service.builder.EmailBuilder;
+import com.yugao.service.business.auth.NewMember;
 import com.yugao.service.business.auth.RegisterService;
 import com.yugao.service.business.captcha.CaptchaService;
-import com.yugao.service.business.title.TitleBusinessService;
-import com.yugao.service.data.permission.UserRoleService;
-import com.yugao.service.data.title.TitleService;
-import com.yugao.service.data.title.UserTitleService;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.service.limiter.Limits;
@@ -34,9 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RegisterServiceImpl implements RegisterService {
 
-    private final TitleBusinessService titleBusinessService;
-    private final TitleService titleService;
-    private final UserTitleService userTitleService;
     @Value("${email.active-account.request-expire-time-minutes}")
     private Long emailRequestExpireTimeMinutes;
     private final UserService userService;
@@ -45,8 +37,8 @@ public class RegisterServiceImpl implements RegisterService {
     private final Limits limits;
     private final CaptchaValidator captchaValidator;
     private final CaptchaService captchaService;
-    private final UserRoleService userRoleService;
     private final EventHandler eventHandler;
+    private final NewMember newMember;
 
 
     @Override
@@ -107,12 +99,7 @@ public class RegisterServiceImpl implements RegisterService {
                 User.class
         );
         redisService.delete(RedisKeyConstants.buildRegisterEmailIntervalKey(activeAccountDTO.getEmail()));
-        // 在用户表添加用户
-        userService.addUser(user);
-        // 给用户分配角色
-        userRoleService.addUserRole(new UserRole(user.getId(), RoleEnum.ROLE_USER.getCode()));
-        // 刷新用户title
-        titleBusinessService.refreshUserExpTitle(user.getId());
+        newMember.join(user);
         return ResultResponse.success(null);
     }
 }

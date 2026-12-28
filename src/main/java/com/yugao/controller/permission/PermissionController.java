@@ -41,7 +41,6 @@ public class PermissionController {
     public ResponseEntity<ResultFormat> updateRolePermission(
             @Validated @RequestBody UpdateRolePermissionDTO updateRolePermissionDTO
     ){
-        System.out.println("updateRolePermissionDTO = " + updateRolePermissionDTO);
         return permissionBusinessService.updateRolePermission(updateRolePermissionDTO);
     }
 

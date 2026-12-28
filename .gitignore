@@ -36,3 +36,9 @@ build/
 application-local.yml
 /data/
 /backups/
+
+### 旧数据库的导出，里面有用户资料 ###
+/init.sql
+
+### Tool files ###
+/.omo/

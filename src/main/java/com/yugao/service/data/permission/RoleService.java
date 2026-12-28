@@ -7,6 +7,9 @@ import java.util.List;
 
 public interface RoleService {
 
+    /** 普通成员的级别，数字越小权力越大 */
+    int MEMBER_LEVEL = 3;
+
     void addRole(Role role);
     Role getRoleById(Long id);
     void updateRole(Role role);

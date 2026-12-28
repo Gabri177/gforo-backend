@@ -148,6 +148,7 @@ public class VOBuilder {
         roleDetailItemVO.setCreateTime(role.getCreateTime());
         roleDetailItemVO.setLevel(role.getLevel());
         roleDetailItemVO.setBuildin(role.getBuildin());
+        roleDetailItemVO.setPeople(userRoleService.countPeople(role.getId()));
         roleDetailItemVO.setPermissions(
                 permissionService.getPermissionsByIds(
                                 rolePermissionService.getPermissionIdsByRoleId(role.getId()))

@@ -15,4 +15,7 @@ public class AdminUpdateNotificationDTO {
 
     @NotBlank(message = "Notification content cannot be blank")
     private String content;
+
+    /** 让所有人重新看到一次 */
+    private Boolean again;
 }

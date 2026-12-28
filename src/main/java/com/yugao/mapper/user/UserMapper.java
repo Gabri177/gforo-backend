@@ -19,7 +19,7 @@ public interface UserMapper extends BaseMapper<User> {
         LEFT JOIN role r ON ur.role_id = r.id
         WHERE u.id != #{curUserId}
         GROUP BY u.id
-        HAVING MIN(r.level) > #{curUserLevel}
+        HAVING COALESCE(MIN(r.level), 3) > #{curUserLevel}
         ORDER BY u.id DESC
     """)
     List<User> getUsersWithLowerRoleLevel(
@@ -47,7 +47,7 @@ public interface UserMapper extends BaseMapper<User> {
         LEFT JOIN role r ON ur.role_id = r.id
         WHERE u.id != #{curUserId}
         GROUP BY u.id
-        HAVING MIN(r.level) > #{curUserLevel}
+        HAVING COALESCE(MIN(r.level), 3) > #{curUserLevel}
     ) AS tmp
 """)
     Long countUsersWithLowerRoleLevel(
@@ -62,7 +62,7 @@ public interface UserMapper extends BaseMapper<User> {
     WHERE u.id != #{curUserId}
       AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.nickname LIKE CONCAT('%', #{keyword}, '%'))
     GROUP BY u.id
-    HAVING MIN(r.level) > #{curUserLevel}
+    HAVING COALESCE(MIN(r.level), 3) > #{curUserLevel}
     ORDER BY u.id DESC
     """)
     List<User> getUsersWithLowerRoleLevelAndUsernameLike(
@@ -80,7 +80,7 @@ public interface UserMapper extends BaseMapper<User> {
         WHERE u.id != #{curUserId}
           AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.nickname LIKE CONCAT('%', #{keyword}, '%'))
         GROUP BY u.id
-        HAVING MIN(r.level) > #{curUserLevel}
+        HAVING COALESCE(MIN(r.level), 3) > #{curUserLevel}
     ) temp
     """)
     long countUsersWithLowerRoleLevelAndUsernameLike(

@@ -3,7 +3,6 @@ package com.yugao.service.handler;
 import com.yugao.mapper.system.CommunityMapper;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.KafkaTopicConstants;
-import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.email.HtmlEmail;
 import com.yugao.domain.event.Event;
@@ -253,19 +252,6 @@ public class EventHandler {
         eventProducer.send(
                 KafkaTopicConstants.MESSAGE,
                 event
-        );
-    }
-
-    public void handleSaveChatMessage(PrivateMessage msg) {
-        eventProducer.send(
-                KafkaTopicConstants.MESSAGE,
-                msg.getSenderId().toString(),
-                Event.create(
-                        KafkaEventType.SAVE_PRIVATE_MESSAGE,
-                        "PrivateMessage",
-                        "null",
-                        msg
-                )
         );
     }
 

@@ -1,5 +1,8 @@
 package com.yugao.service.business.permission.impl;
 
+import java.util.stream.Stream;
+import java.util.Set;
+import com.yugao.domain.permission.Permission;
 import com.yugao.converter.PermissionConverter;
 import com.yugao.converter.RoleConverter;
 import com.yugao.domain.permission.BoardPoster;
@@ -34,6 +37,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class PermissionBusinessServiceImpl implements PermissionBusinessService {
+
+    private static final Set<String> BASICS = Set.of("user:info:own", "user:posts", "user:comments", "title:list:own",
+            "notification:all:own", "notification:unread:own", "notification:read:own", "notification:mark-read-all:own", "notification:mark-read-system:own");
 
     private final RoleService roleService;
     private final VOBuilder voBuilder;
@@ -105,43 +111,67 @@ public class PermissionBusinessServiceImpl implements PermissionBusinessService 
 
     @Transactional
     @Override
-    public ResponseEntity<ResultFormat> updateRolePermission(UpdateRolePermissionDTO updateRolePermissionDTO) {
+    public ResponseEntity<ResultFormat> updateRolePermission(UpdateRolePermissionDTO dto) {
 
-        if (SecurityUtils.getUserLevel() > updateRolePermissionDTO.getRoleLevel())
-            throw new BusinessException(ResultCodeEnum.ROLE_LEVEL_NOT_ENOUGH);
-        roleValidator.checkRoleId(updateRolePermissionDTO.getRoleId());
-        roleValidator.checkLevel(updateRolePermissionDTO.getRoleLevel());
-        System.out.println("level checked success");
-        permissionValidator.checkPermissionIds(updateRolePermissionDTO.getPermissionIds());
-        roleService.updateRole(RoleConverter.toRole(updateRolePermissionDTO));
-        permissionHandler.updateRolePermission(
-                updateRolePermissionDTO.getRoleId(),
-                updateRolePermissionDTO.getPermissionIds());
+        Role role = roleValidator.checkRoleId(dto.getRoleId());
+        // 看的是它现在的级别，不是传上来的
+        roleValidator.checkLevel(role.getLevel());
+        List<Permission> chosen = permissionValidator.checkGrantable(dto.getPermissionIds());
+        // 自己看不到的权限，页面上勾不了，也就不能因为保存了一次就没了
+        List<Permission> hidden = permissionService.getPermissionsByIds(rolePermissionService.getPermissionIdsByRoleId(role.getId()))
+                .stream().filter(permission -> permission.getLevel() <= SecurityUtils.getUserLevel()).toList();
+
+        // 自带的身份，名字和级别别处要用，只能改能做什么
+        if (!Integer.valueOf(1).equals(role.getBuildin())) {
+            if (!role.getName().equals(dto.getRoleName().trim()))
+                roleValidator.checkRoleName(dto.getRoleName().trim());
+            role.setName(dto.getRoleName().trim());
+            role.setDescription(dto.getRoleDescription() == null ? "" : dto.getRoleDescription().trim());
+            role.setLevel(levelOf(chosen));
+            roleService.updateRole(role);
+        }
+        permissionHandler.updateRolePermission(role.getId(), withBasics(Stream.concat(chosen.stream(), hidden.stream())));
         return ResultResponse.success(null);
     }
 
     @Transactional
     @Override
-    public ResponseEntity<ResultFormat> addNewRole(AddNewRoleDTO addNewRoleDTO) {
+    public ResponseEntity<ResultFormat> addNewRole(AddNewRoleDTO dto) {
 
-        roleValidator.checkLevel(addNewRoleDTO.getRoleLevel());
-        roleValidator.checkRoleName(addNewRoleDTO.getRoleName());
-        permissionValidator.checkPermissionIds(addNewRoleDTO.getPermissionIds());
-        Role role = RoleConverter.toRole(addNewRoleDTO);
+        roleValidator.checkRoleName(dto.getRoleName().trim());
+        List<Permission> chosen = permissionValidator.checkGrantable(dto.getPermissionIds());
+        Role role = RoleConverter.toRole(dto);
+        role.setLevel(levelOf(chosen));
+        roleValidator.checkLevel(role.getLevel());
         roleService.addRole(role);
-        permissionHandler.updateRolePermission(role.getId(), addNewRoleDTO.getPermissionIds());
+        permissionHandler.updateRolePermission(role.getId(), withBasics(chosen.stream()));
         return ResultResponse.success(null);
     }
 
+    @Transactional
     @Override
     public ResponseEntity<ResultFormat> deleteRole(Long id) {
 
         Role role = roleValidator.checkRoleId(id);
+        if (Integer.valueOf(1).equals(role.getBuildin()))
+            throw new BusinessException(ResultCodeEnum.BUILDIN_ROLE_NOT_MODIFIABLE);
         roleValidator.checkLevel(role.getLevel());
-        rolePermissionService.deleteRolePermissionsByRoleId(role.getId());
-        userRoleService.deleteUserRolesByRoleId(role.getId());
-        roleService.deleteRoleById(role.getId());
+        // 只有这一个身份的人退回普通成员，不然他们什么都不能做，也没有人管得了
+        userRoleService.fallBackToMember(id);
+        rolePermissionService.deleteRolePermissionsByRoleId(id);
+        userRoleService.deleteUserRolesByRoleId(id);
+        roleService.deleteRoleById(id);
         return ResultResponse.success(null);
     }
 
+    /** 数字越小权力越大。身份有多大，看它最大的那个权限，不由人填。 */
+    private static int levelOf(List<Permission> permissions) {
+        return permissions.stream().mapToInt(Permission::getLevel).min().orElse(RoleService.MEMBER_LEVEL);
+    }
+
+    /** 少了这几个，登录后连自己是谁、有没有通知都看不到。 */
+    private List<Long> withBasics(Stream<Permission> permissions) {
+        return Stream.concat(permissions, permissionService.getAllPermissions().stream().filter(permission -> BASICS.contains(permission.getCode())))
+                .map(Permission::getId).distinct().toList();
+    }
 }

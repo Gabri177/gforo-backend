@@ -51,14 +51,13 @@ public class UserValidator {
             throw new BusinessException(ResultCodeEnum.USER_NOT_FOUND);
         }
 
-        if (userChangePasswordDTO.getOldPassword().equals(userChangePasswordDTO.getNewPassword())) {
-            throw new BusinessException(ResultCodeEnum.NEW_PASSWORD_SAME);
-        }
-
         String oldRawPassword = userChangePasswordDTO.getOldPassword();
         String newRawPassword = userChangePasswordDTO.getNewPassword();
         String currentPassword = userDomain.getPassword();
-        if (!PasswordUtil.matches(oldRawPassword, currentPassword)) {
+        // 用谷歌注册的人还没有密码，第一次设不用填旧的
+        if (currentPassword == null)
+            return;
+        if (oldRawPassword == null || !PasswordUtil.matches(oldRawPassword, currentPassword)) {
             throw new BusinessException(ResultCodeEnum.OLD_PASSWORD_INCORRECT);
         }
 

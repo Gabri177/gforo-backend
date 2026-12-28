@@ -16,6 +16,8 @@ public enum WsMessageTypeEnum {
     SYSTEM( "SYSTEM", "系统消息"),
     HEARTBEAT( "pong", "心跳"),
     CHAT( "CHAT", "聊天"),
+    CHAT_SENT( "CHAT_SENT", "私信存好了"),
+    CHAT_FAILED( "CHAT_FAILED", "私信没发出去"),
     DELETE_SESSION( "DELETE_SESSION", "删除会话"),
     CHAT_LIMIT( "CHAT_LIMIT", "聊天限制"),
     CHAT_BLOCKED( "CHAT_BLOCKED", "其中一方拉黑了另一方"),

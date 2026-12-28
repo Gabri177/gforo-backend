@@ -1,12 +1,9 @@
 package com.yugao.event;
 
-import com.yugao.service.business.push.PushService;
-import com.yugao.service.handler.NoticeStream;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.KafkaTopicConstants;
 import com.yugao.converter.TitleConverter;
-import com.yugao.domain.chat.PrivateMessage;
 import com.yugao.domain.email.HtmlEmail;
 import com.yugao.domain.event.Event;
 import com.yugao.domain.notification.Notification;
@@ -18,7 +15,6 @@ import com.yugao.enums.WsMessageTypeEnum;
 import com.yugao.netty.util.WsUtil;
 import com.yugao.service.business.search.ElasticSearchService;
 import com.yugao.service.business.title.TitleBusinessService;
-import com.yugao.service.data.chat.PrivateMessageService;
 import com.yugao.service.data.notification.NotificationService;
 import com.yugao.service.data.title.TitleService;
 import com.yugao.util.mail.MailClientUtil;
@@ -41,9 +37,6 @@ public class EventConsumer {
     private final TitleService titleService;
     private final TitleBusinessService titleBusinessService;
     private final ElasticSearchService elasticSearchService;
-    private final PrivateMessageService privateMessageService;
-    private final PushService pushService;
-    private final NoticeStream noticeStream;
 
     // TODO: 下面除了邮件发送是正确的其他的逻辑还要再次修改
 
@@ -105,14 +98,6 @@ public class EventConsumer {
                 Long sessionId = event.getMetadataValue("sessionId", Long.class, objectMapper);
                 wsUtil.sendMsg(
                         toUserId.toString(), WsMessageTypeEnum.DELETE_SESSION, sessionId);
-                break;
-            case KafkaEventType.SAVE_PRIVATE_MESSAGE:
-                PrivateMessage msg = event.getPayloadAs(PrivateMessage.class, objectMapper);
-                if (msg == null)
-                    return;
-                privateMessageService.sendMessage(msg);
-                noticeStream.changed(msg.getReceiverId());
-                pushService.messaged(msg.getSenderId(), msg.getReceiverId());
                 break;
             default:
                 break;

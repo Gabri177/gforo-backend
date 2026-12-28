@@ -1,5 +1,6 @@
 package com.yugao.service.business.user.impl;
 
+import com.yugao.mapper.user.GoogleAccountMapper;
 import com.yugao.service.business.community.ContentGuard;
 import com.yugao.constants.KafkaEventType;
 import com.yugao.constants.RedisKeyConstants;
@@ -73,7 +74,15 @@ public class UserBusinessServiceImpl implements UserBusinessService {
     private final TokenHandler tokenHandler;
     private final EventHandler eventHandler;
     private final TitleService titleService;
+    private final GoogleAccountMapper googleAccounts;
 
+
+    /** 他能用哪些办法登录，只给本人看。 */
+    private UserInfoVO withSignIn(UserInfoVO vo, User user) {
+        vo.setHasPassword(user.getPassword() != null);
+        vo.setGoogleEmail(googleAccounts.emailOf(user.getId()));
+        return vo;
+    }
 
     @Override
     public ResponseEntity<ResultFormat> getUserInfo(Long userId) {
@@ -88,7 +97,7 @@ public class UserBusinessServiceImpl implements UserBusinessService {
 
         UserInfoVO userInfoVO;
         if (SecurityUtils.mustGetLoginUserId().equals(userId) || userId == null)
-            userInfoVO = UserConverter.toUserInfoVO(userDomain, false);
+            userInfoVO = withSignIn(UserConverter.toUserInfoVO(userDomain, false), userDomain);
         else
             userInfoVO = UserConverter.toUserInfoVO(userDomain, true);
         userInfoVO.setPostCount(discussPostService.getDiscussPostRows(curUserId, 0L));
@@ -103,7 +112,8 @@ public class UserBusinessServiceImpl implements UserBusinessService {
     public ResponseEntity<ResultFormat> changePassword(UserChangePasswordDTO userChangePasswordDTO) {
 
         Long userId = SecurityUtils.mustGetLoginUserId();
-        User userDomain = userValidator.validateUserIdExists(userId);
+        // 有没有密码要看数据库里的，缓存可能慢几分钟
+        User userDomain = userService.getUserById(userId);
         userValidator.validatePasswordChange(userDomain, userChangePasswordDTO);
         String newRawPassword = userChangePasswordDTO.getNewPassword();
         if (!userService.updatePassword(userId, PasswordUtil.encode(newRawPassword)))

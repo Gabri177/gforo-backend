@@ -65,6 +65,7 @@ public final class LimitRules {
             new Rule("register-day", By.VISITOR, SEND, List.of("/api/register"), 50, DAY),
             new Rule("activate", By.VISITOR, SEND, List.of("/api/register/activate"), 20, TEN_MINUTES),
             new Rule("forget", By.VISITOR, SEND, List.of("/api/auth/forget-password/**"), 20, TEN_MINUTES),
+            new Rule("google", By.VISITOR, SEND, List.of("/api/auth/google/*"), 30, TEN_MINUTES),
             new Rule("search", By.USER, READ, List.of("/api/post/search", "/api/comment/search"), 60, MINUTE),
             new Rule("find-topics", By.USER, READ, List.of("/api/topic/**"), 120, MINUTE),
             new Rule("stream", By.VISITOR, READ, List.of("/api/post/stream"), 30, MINUTE),
@@ -107,7 +108,7 @@ public final class LimitRules {
     /** 对方回话之前最多发几条。删掉聊天也记着，过这么久才忘 */
     static final int UNANSWERED = 3;
     static final Duration UNANSWERED_KEPT = Duration.ofDays(7);
-    /** 私信的连接。发一条要占三次：连上、内容、心跳，多到这个数的只会是脚本 */
+    /** 私信的连接。发一条要占两次：连上、内容，多到这个数的只会是脚本 */
     static final Action SOCKET = new Action("socket", 600, MINUTE);
     /** 找回密码的邮件，按收信的账号算，不然可以拿来骚扰别人 */
     static final Action FORGET_MAIL = new Action("forget-mail", 5, HOUR);

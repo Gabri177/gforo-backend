@@ -38,13 +38,19 @@ public class CommentSearchService {
         String escaped = word.replace("!", "!!").replace("%", "!%").replace("_", "!_");
         vo.setTotalRows(topic != null ? topicService.count(topic).getReplies() : mapper.countComments(escaped));
         List<Comment> comments = topic != null ? topicService.replies(topic, page, size) : mapper.searchComments(escaped, (page - 1) * size, size);
+        vo.setHits(hits(comments));
+        return vo;
+    }
+
+    /** 补上是谁写的、在哪个帖子里。 */
+    public List<CommentHitsVO.Hit> hits(List<Comment> comments) {
         if (comments.isEmpty())
-            return vo;
+            return List.of();
         Map<Long, User> users = userService.getUsersByIds(comments.stream().map(Comment::getUserId).distinct().toList())
                 .stream().collect(Collectors.toMap(User::getId, Function.identity()));
         Map<Long, DiscussPost> posts = discussPostService.getDiscussPostsByIds(comments.stream().map(Comment::getPostId).distinct().toList())
                 .stream().collect(Collectors.toMap(DiscussPost::getId, Function.identity()));
-        vo.setHits(comments.stream().filter(comment -> posts.containsKey(comment.getPostId())).map(comment -> {
+        return comments.stream().filter(comment -> posts.containsKey(comment.getPostId())).map(comment -> {
             CommentHitsVO.Hit hit = new CommentHitsVO.Hit();
             hit.setId(comment.getId());
             hit.setContent(comment.getContent());
@@ -52,8 +58,8 @@ public class CommentSearchService {
             hit.setAuthor(UserConverter.toSimpleVO(users.get(comment.getUserId())));
             hit.setPostId(comment.getPostId());
             hit.setPostTitle(posts.get(comment.getPostId()).getTitle());
+            hit.setBoardId(posts.get(comment.getPostId()).getBoardId());
             return hit;
-        }).toList());
-        return vo;
+        }).toList();
     }
 }

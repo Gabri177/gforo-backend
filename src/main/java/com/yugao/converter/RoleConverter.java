@@ -13,20 +13,11 @@ public class RoleConverter {
 
     public static Role toRole(AddNewRoleDTO dto) {
         Role role = new Role();
-        role.setName(dto.getRoleName());
-        role.setDescription(dto.getRoleDescription());
+        role.setName(dto.getRoleName().trim());
+        role.setDescription(dto.getRoleDescription() == null ? "" : dto.getRoleDescription().trim());
         role.setStatus(StatusEnum.NORMAL);
         role.setCreateTime(new Date());
-        role.setLevel(dto.getRoleLevel());
-        return role;
-    }
-
-    public static Role toRole(UpdateRolePermissionDTO dto){
-        Role role = new Role();
-        role.setId(dto.getRoleId());
-        role.setName(dto.getRoleName());
-        role.setDescription(dto.getRoleDescription());
-        role.setLevel(dto.getRoleLevel());
+        role.setBuildin(0);
         return role;
     }
 }

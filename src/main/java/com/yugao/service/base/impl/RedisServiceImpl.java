@@ -85,6 +85,18 @@ public class RedisServiceImpl implements RedisService {
     }
 
     @Override
+    public <T> T takeObject(String key, Class<T> clazz) {
+        String json = redisTemplate.opsForValue().getAndDelete(key);
+        if (json == null)
+            return null;
+        try {
+            return objectMapper.readValue(json, clazz);
+        } catch (Exception e) {
+            throw new BusinessException(ResultCodeEnum.JSON_PARSE_ERROR);
+        }
+    }
+
+    @Override
     public void increment(String key, int i) {
         redisTemplate.opsForValue().increment(key, i);
     }

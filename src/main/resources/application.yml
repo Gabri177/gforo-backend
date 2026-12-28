@@ -70,7 +70,8 @@ mybatis-plus:
     banner: false # ??mybatis-plus ? banner
 
 jwt:
-  secretKey: aHR0cHM6Ly93d3cueXVnYW8uY29tL3NlY3JldC1rZXk=
+  # 登录用的密钥，首次启动时自动生成，存在 gforo.sign-in-key-file 里。想自己指定才填，如环境变量 JWT_SECRETKEY
+  secretKey:
   accessTokenExpiredMillis: 3600000 # 1 hour
   refreshTokenExpiredMillis: 2592000000 # 30 days
 
@@ -108,6 +109,10 @@ logging:
 gforo:
   # 首次启动时自动生成，用来加密数据库里的敏感设置。丢失后需要重新填写邮箱密码。
   secret-key-file: ./data/gforo-secret.key
+  # 首次启动时自动生成，用来确认“这个人登录过”。拿到它的人能冒充任何人；丢失或换掉后，所有人要重新登录。
+  sign-in-key-file: ./data/gforo-sign-in.key
+  # 新装的论坛会建好站长的账号，用户名和随机密码写在这里
+  first-login-file: ./data/first-login.txt
   # 限次数要认得出访客的网络地址。前面有 CDN，或者网站和后端不在同一个内网时，把它们的地址写在这里，用逗号隔开，如 203.0.113.5,198.51.100.0/24
   trusted-proxies:
   # 签到和每天的上限按这个时区换日

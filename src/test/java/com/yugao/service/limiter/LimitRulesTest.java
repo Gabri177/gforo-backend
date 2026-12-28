@@ -21,6 +21,7 @@ class LimitRulesTest {
         assertEquals(List.of("captcha-check"), names("POST", "/api/captcha", false));
         assertEquals(List.of("login", "login-hour"), names("POST", "/api/auth/login", false));
         assertEquals(List.of("forget"), names("POST", "/api/auth/forget-password/123456", false));
+        assertEquals(List.of("google"), names("POST", "/api/auth/google/finish", false));
         assertTrue(names("GET", "/api/post/feed", false).isEmpty());
         assertEquals(List.of("find-topics"), names("GET", "/api/topic", false));
         assertEquals(List.of("find-topics"), names("GET", "/api/topic/info", false));

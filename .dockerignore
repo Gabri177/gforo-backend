@@ -6,3 +6,5 @@ deploy
 .DS_Store
 data
 backups
+init.sql
+.omo

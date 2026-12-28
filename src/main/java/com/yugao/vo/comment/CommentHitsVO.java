@@ -19,5 +19,6 @@ public class CommentHitsVO {
         private SimpleUserVO author;
         private Long postId;
         private String postTitle;
+        private Long boardId;
     }
 }

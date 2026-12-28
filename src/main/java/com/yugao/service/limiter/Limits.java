@@ -84,6 +84,11 @@ public class Limits {
         return unanswered.send(from, to);
     }
 
+    /** 刚才那条没存上，不算发过。 */
+    public void messageLost(Long from, Long to) {
+        unanswered.takeBack(from, to);
+    }
+
     public void endChat(Long one, Long other) {
         unanswered.end(one, other);
     }

@@ -22,15 +22,23 @@ public class JwtUtil {
     @Value("${jwt.refreshTokenExpiredMillis}")
     private long refreshTokenExpiredMillis;
 
-    @Value("${jwt.secretKey}")
+    /** 平时是空的，用自动生成的那个。只有想自己指定时才填。 */
+    @Value("${jwt.secretKey:}")
     private String secretKey;
+
+    @Value("${gforo.sign-in-key-file:./data/gforo-sign-in.key}")
+    private String keyFile;
 
     private SecretKey key;
 
     @PostConstruct
     public void init() {
+        if (secretKey == null || secretKey.isBlank()) {
+            key = Keys.hmacShaKeyFor(KeyFile.loadOrCreate(keyFile));
+            return;
+        }
         try {
-            if (secretKey == null || secretKey.length() < 32) {
+            if (secretKey.length() < 32) {
                 throw new BusinessException(ResultCodeEnum.JWT_SETTING_ERROR);
             }
             key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secretKey));

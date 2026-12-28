@@ -66,7 +66,7 @@ public class RoleServiceImpl implements RoleService {
     public Integer getLowestRoleLevelByIds(List<Long> ids) {
 
         if (ids == null || ids.isEmpty()) {
-            return 0;
+            return MEMBER_LEVEL; // 没有身份的人不能当成最大的
         }
         LambdaQueryWrapper<Role> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.in(Role::getId, ids);
@@ -74,7 +74,7 @@ public class RoleServiceImpl implements RoleService {
         return roles.stream()
                 .map(Role::getLevel)
                 .min(Integer::compareTo)
-                .orElse(0);
+                .orElse(MEMBER_LEVEL);
     }
 
 

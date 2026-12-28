@@ -21,6 +21,7 @@ import com.yugao.service.builder.EmailBuilder;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.util.security.PasswordUtil;
 import com.yugao.service.handler.TokenHandler;
+import com.yugao.service.handler.UserHandler;
 import com.yugao.service.validator.CaptchaValidator;
 import com.yugao.service.validator.UserValidator;
 import com.yugao.vo.auth.NewAccessTokenVO;
@@ -43,6 +44,7 @@ public class AuthServiceImpl implements AuthService {
     private final Limits limits;
     private final SessionService sessionService;
     private final PushService pushService;
+    private final UserHandler userHandler;
 
 
     @Override
@@ -114,6 +116,7 @@ public class AuthServiceImpl implements AuthService {
             return ResultResponse.error(ResultCodeEnum.SQL_UPDATING_ERROR);
         }
 
+        userHandler.deleteUserCache(existUser.getId());
         // 改密码多半是怕别人在用，所有设备都退出
         sessionService.removeAllSessions(existUser.getId());
         pushService.forget(existUser.getId());

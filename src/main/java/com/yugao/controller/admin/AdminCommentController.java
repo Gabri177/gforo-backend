@@ -20,11 +20,10 @@ public class AdminCommentController {
     @GetMapping("/info/{boardId}")
     public ResponseEntity<ResultFormat> getCommentList(
             @PathVariable("boardId") Long boardId,
-            @RequestParam(defaultValue = "1", name = "currentPage", required = false) Long currentPage,
-            @RequestParam(defaultValue = "10", name = "pageSize", required = false) Integer pageSize,
-            @RequestParam(defaultValue = "true", name = "isAsc", required = false) Boolean isAsc
+            @RequestParam(defaultValue = "1", name = "currentPage", required = false) int currentPage,
+            @RequestParam(defaultValue = "10", name = "pageSize", required = false) int pageSize
     ){
-        return adminCommentService.getCommentList(boardId, currentPage, pageSize, isAsc);
+        return adminCommentService.getCommentList(boardId, Math.max(currentPage, 1), Math.min(Math.max(pageSize, 1), 50));
     }
 
     // 删除评论

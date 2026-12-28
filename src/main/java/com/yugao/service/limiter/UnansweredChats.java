@@ -19,6 +19,11 @@ class UnansweredChats {
             return 1
             """, Long.class);
 
+    private static final RedisScript<Long> TAKE_BACK = new DefaultRedisScript<>("""
+            if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end
+            return 1
+            """, Long.class);
+
     private final StringRedisTemplate redis;
 
     private static String key(Long from, Long to) {
@@ -34,6 +39,11 @@ class UnansweredChats {
     /** 记一条，返回能不能发。能发的话，对方就不用再等我回话了。 */
     boolean send(Long from, Long to) {
         return Long.valueOf(1).equals(redis.execute(SEND, List.of(key(from, to), key(to, from)), String.valueOf(LimitRules.UNANSWERED)));
+    }
+
+    /** 刚记的那条没存上，还回去。 */
+    void takeBack(Long from, Long to) {
+        redis.execute(TAKE_BACK, List.of(key(from, to)));
     }
 
     /** 聊天删掉了，两边的记录都先留着，过一阵子才忘。 */

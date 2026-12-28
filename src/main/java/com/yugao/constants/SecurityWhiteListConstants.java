@@ -5,6 +5,8 @@ public final class SecurityWhiteListConstants {
             "/api/auth/login",
             "/api/auth/refresh-token",
             "/api/auth/forget-password/*",
+            "/api/auth/google", // 能不能用谷歌登录
+            "/api/auth/google/*",
             "/api/register",
             "/api/register/activate",
             "/api/captcha/**",

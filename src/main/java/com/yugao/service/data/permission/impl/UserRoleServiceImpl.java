@@ -1,5 +1,6 @@
 package com.yugao.service.data.permission.impl;
 
+import com.yugao.enums.RoleEnum;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yugao.domain.permission.UserRole;
@@ -76,6 +77,16 @@ public class UserRoleServiceImpl implements UserRoleService {
         LambdaUpdateWrapper<UserRole> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(UserRole::getRoleId, roleId);
         userRoleMapper.delete(updateWrapper);
+    }
+
+    @Override
+    public void fallBackToMember(Long roleId) {
+        userRoleMapper.fallBack(roleId, RoleEnum.ROLE_USER.getCode());
+    }
+
+    @Override
+    public Long countPeople(Long roleId) {
+        return userRoleMapper.countPeople(roleId);
     }
 
     @Override

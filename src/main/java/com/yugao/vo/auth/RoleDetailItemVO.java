@@ -24,4 +24,5 @@ public class RoleDetailItemVO {
     private Integer buildin; // 是否内置角色 0:否 1:是
 
     private List<SimplePermissionVO> permissions;
+    private Long people; // 有几个人是这个身份
 }

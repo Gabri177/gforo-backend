@@ -5,7 +5,10 @@ import com.yugao.domain.notification.Notification;
 import com.yugao.domain.notification.NotificationRead;
 import com.yugao.dto.notification.AdminAddNotificationDTO;
 import com.yugao.dto.notification.AdminUpdateNotificationDTO;
+import com.yugao.enums.NotificationTypeEnum;
 import com.yugao.enums.ResultCodeEnum;
+import com.yugao.enums.StatusEnum;
+import com.yugao.exception.BusinessException;
 import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
 import com.yugao.service.builder.VOBuilder;
@@ -13,6 +16,7 @@ import com.yugao.service.business.notification.NotificationBusinessService;
 import com.yugao.service.data.notification.NotificationReadService;
 import com.yugao.service.data.notification.NotificationService;
 import com.yugao.service.handler.EventHandler;
+import com.yugao.service.handler.NoticeStream;
 import com.yugao.util.security.SecurityUtils;
 import com.yugao.vo.notification.AdminNotificationPageVO;
 import com.yugao.vo.notification.AdminNotificationVO;
@@ -31,6 +35,7 @@ public class NotificationBusinessServiceImpl implements NotificationBusinessServ
     private final NotificationReadService notificationReadService;
     private final NotificationService notificationService;
     private final EventHandler eventHandler;
+    private final NoticeStream noticeStream;
     private final VOBuilder voBuilder;
 
     @Override
@@ -74,17 +79,29 @@ public class NotificationBusinessServiceImpl implements NotificationBusinessServ
     @Override
     public ResponseEntity<ResultFormat> modifyNotification(AdminUpdateNotificationDTO dto) {
 
+        mustBeBroadcast(dto.getId());
         Notification notification = NotificationConverter.toNotification(dto);
         notificationService.updateNotification(notification);
-        notificationReadService.deleteByNotificationId(notification.getId());
-        eventHandler.notifySystem(notification);
+        // 改个错字不用再打扰所有人，要不要重新提醒由发的人定
+        if (Boolean.TRUE.equals(dto.getAgain())) {
+            notificationReadService.deleteByNotificationId(notification.getId());
+            noticeStream.changed(0L);
+        }
         return ResultResponse.success(null);
+    }
+
+    /** 这里只管群发的，别人收到的私人通知不能从这里改、从这里删。 */
+    private void mustBeBroadcast(Long id) {
+        Notification notification = notificationService.getNotificationById(id);
+        if (notification.getType() != NotificationTypeEnum.SYSTEM || notification.getStatus() == StatusEnum.DELETED)
+            throw new BusinessException(ResultCodeEnum.NOTIFICATION_NOT_FOUND);
     }
 
     @Override
     public ResponseEntity<ResultFormat> deleteNotification(Long id) {
 
-        notificationService.deleteNotification(id);
+                mustBeBroadcast(id);
+notificationService.deleteNotification(id);
         return ResultResponse.success(null);
     }
 
