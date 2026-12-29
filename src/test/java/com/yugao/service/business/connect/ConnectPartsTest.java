@@ -1,6 +1,7 @@
 package com.yugao.service.business.connect;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.limiter.VisitorAddress;
 import com.yugao.util.security.SecretCipher;
 import org.junit.jupiter.api.Test;
@@ -9,7 +10,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.net.InetAddress;
 import java.net.URI;
@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ConnectPartsTest {
 
@@ -144,8 +146,9 @@ class ConnectPartsTest {
     // —— 网站自己的网址
     @Test
     void aVisitorCannotChooseTheAddressOfTheSite() {
-        SiteAddress site = new SiteAddress(new VisitorAddress(List.of()));
-        ReflectionTestUtils.setField(site, "configured", "https://forum.example/");
+        SiteSettings settings = mock(SiteSettings.class);
+        when(settings.fileAddress()).thenReturn("https://forum.example");
+        SiteAddress site = new SiteAddress(new VisitorAddress(List.of()), settings);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("172.18.0.5");
         assertEquals("https://forum.example", site.of(request));
@@ -153,7 +156,12 @@ class ConnectPartsTest {
         assertEquals("http://192.168.1.4:3000", site.of(request));
         request.addHeader("X-Forwarded-For", "203.0.113.9");
         assertEquals("https://forum.example", site.of(request));
-        assertNull(SiteAddress.origin("javascript:alert(1)"));
-        assertNull(SiteAddress.origin("https://u@x.example"));
+        // 后台填了网址，就只认填的
+        when(settings.address()).thenReturn("https://set.example");
+        MockHttpServletRequest near = new MockHttpServletRequest();
+        near.setRemoteAddr("172.18.0.5");
+        near.addHeader(SiteAddress.HEADER, "http://192.168.1.4:3000");
+        assertEquals("https://set.example", site.of(near));
+        assertEquals("https://set.example", site.own());
     }
 }

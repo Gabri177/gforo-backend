@@ -5,12 +5,16 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ExecutionException;
+import java.util.UUID;
+import com.yugao.domain.email.HtmlEmail;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.service.business.system.MailSettingService;
 import com.yugao.service.business.system.MailSettingService.MailAccount;
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,45 +31,53 @@ public class MailClientUtil {
 
     private static final Logger logger = LoggerFactory.getLogger(MailClientUtil.class);
 
+    /** 后台没填发件人名字时用 */
+    private static final String DEFAULT_FROM_NAME = "Gforo";
+
     private final MailSettingService mailSettingService;
     private final ExecutorService postmen = postmen();
 
     public void sendMail(String to, String subject, String content) {
         try {
-            sendOrThrow(to, subject, content, false);
+            sendOrThrow(HtmlEmail.builder().to(to).subject(subject).text(content).build());
         } catch (Exception e) {
             logger.error("Failed to send mail: " + e.getMessage());
-        }
-    }
-
-    public void sendHtmlMail(String to, String subject, String htmlContent) {
-        try {
-            sendOrThrow(to, subject, htmlContent, true);
-        } catch (Exception e) {
-            logger.error("Failed to send HTML mail: " + e.getMessage());
         }
     }
 
     /**
      * 每次发送都读取当前设置，所以在管理页面修改后立即生效
      */
-    public void sendOrThrow(String to, String subject, String content, boolean html)
-            throws MessagingException, UnsupportedEncodingException {
+    public void sendOrThrow(HtmlEmail email) throws MessagingException, UnsupportedEncodingException {
         MailAccount account = mailSettingService.getActiveAccount();
         if (account == null)
             throw new BusinessException(ResultCodeEnum.MAIL_NOT_CONFIGURED);
 
         JavaMailSenderImpl sender = mailSettingService.createSender(account);
         MimeMessage message = sender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        if (StringUtils.hasText(account.fromName()))
-            helper.setFrom(account.username(), account.fromName());
+        MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
+        helper.setFrom(account.username(), StringUtils.hasText(account.fromName()) ? account.fromName() : DEFAULT_FROM_NAME);
+        helper.setTo(email.getTo());
+        helper.setSubject(email.getSubject());
+        if (email.getContent() != null && email.getText() != null)
+            message.setContent(both(email.getText(), email.getContent()));
         else
-            helper.setFrom(account.username());
-        helper.setTo(to);
-        helper.setSubject(subject);
-        helper.setText(content, html);
+            helper.setText(email.getContent() == null ? email.getText() : email.getContent(), email.getContent() != null);
+        // 不写的话，编号的后半截是这台机器的名字，容器里就是一串乱码或者 localhost，垃圾邮件才这样
+        message.setHeader("Message-ID", "<" + UUID.randomUUID() + account.username().substring(account.username().lastIndexOf('@')) + ">");
+        // 告诉对方这是程序发的，不用自动回复“我在休假”
+        message.setHeader("Auto-Submitted", "auto-generated");
+        message.setHeader("X-Auto-Response-Suppress", "All");
         deliver(() -> sender.send(message));
+    }
+
+    /** 同一封信的两种写法，收信的那边挑一种显示。自己拼是因为 Spring 会在外面再套一层放附件的，邮箱看着像带了附件。 */
+    private static MimeMultipart both(String text, String html) throws MessagingException {
+        MimeBodyPart plain = new MimeBodyPart();
+        plain.setText(text, "UTF-8");
+        MimeBodyPart rich = new MimeBodyPart();
+        rich.setText(html, "UTF-8", "html");
+        return new MimeMultipart("alternative", plain, rich);
     }
 
     private static ExecutorService postmen() {

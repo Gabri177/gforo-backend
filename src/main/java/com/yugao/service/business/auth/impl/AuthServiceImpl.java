@@ -84,11 +84,9 @@ public class AuthServiceImpl implements AuthService {
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.FORGET_PASSWORD,
                 owner(userForgetPasswordDTO.getEmail(), userForgetPasswordDTO.getSymbol()));
-        EmailBuilder.Mail mail = emailBuilder.resetPassword(code);
 
         // 放到后台去发，不用等
-        eventHandler.sendHtmlEmail(user.getEmail(), mail.subject(), mail.html(),
-                EventTypes.FORGET_PASSWORD);
+        eventHandler.sendHtmlEmail(emailBuilder.resetPassword(code).to(user.getEmail()), EventTypes.FORGET_PASSWORD);
         return ResultResponse.success(null);
     }
 

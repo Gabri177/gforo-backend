@@ -115,7 +115,7 @@ public class EventConsumer implements EventSubscriber {
     private void mail(Event<?> event) throws Exception {
         HtmlEmail email = event.getPayloadAs(HtmlEmail.class, objectMapper);
         try {
-            mailClient.sendOrThrow(email.getTo(), email.getSubject(), email.getContent(), true);
+            mailClient.sendOrThrow(email);
         } catch (BusinessException e) {
             // 没设置邮箱，再试也没用
             if (e.getResultCode() != ResultCodeEnum.MAIL_NOT_CONFIGURED) throw e;

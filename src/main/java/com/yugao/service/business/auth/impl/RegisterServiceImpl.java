@@ -15,12 +15,12 @@ import com.yugao.service.builder.EmailBuilder;
 import com.yugao.service.business.auth.NewMember;
 import com.yugao.service.business.auth.RegisterService;
 import com.yugao.service.business.captcha.CaptchaService;
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.handler.EventHandler;
 import com.yugao.service.limiter.Limits;
 import com.yugao.service.validator.CaptchaValidator;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RegisterServiceImpl implements RegisterService {
 
-    @Value("${email.active-account.request-expire-time-minutes}")
-    private Long emailRequestExpireTimeMinutes;
     private final UserService userService;
     private final RedisService redisService;
     private final EmailBuilder emailBuilder;
@@ -39,6 +37,7 @@ public class RegisterServiceImpl implements RegisterService {
     private final CaptchaService captchaService;
     private final EventHandler eventHandler;
     private final NewMember newMember;
+    private final SiteSettings site;
 
 
     @Override
@@ -63,22 +62,16 @@ public class RegisterServiceImpl implements RegisterService {
         redisService.setObjectTemmporarilyByMinutes(
                 RedisKeyConstants.buildRegisterEmailIntervalKey(userDomain.getEmail()),
                 userDomain,
-                emailRequestExpireTimeMinutes
+                site.codeMinutes()
         );
 
         // 构建邮件内容
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.ACTIVATE_ACCOUNT ,
                 userDomain.getEmail());
-        String link = emailBuilder.buildActivationLink(userDomain.getEmail(), code);
-        EmailBuilder.Mail mail = emailBuilder.activation(code, link);
 
         // 放到后台去发，不用等
-        eventHandler.sendHtmlEmail(
-                userDomain.getEmail(),
-                mail.subject(),
-                mail.html(),
-                EventTypes.REGISTER_ACCOUNT);
+        eventHandler.sendHtmlEmail(emailBuilder.activation(userDomain.getEmail(), code).to(userDomain.getEmail()), EventTypes.REGISTER_ACCOUNT);
 
         return ResultResponse.success(null);
     }

@@ -181,8 +181,8 @@ Sign-up and password reset send email. Sign in as the owner and fill it in at `/
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mails-dark.webp"><img src="docs/mails.webp" width="100%" alt="激活账号、找回密码和测试邮件 | Activation, password reset and test mails"></picture></p>
 
-邮件的样子和文字在 `EmailBuilder.java`，按请求里的 `Accept-Language` 发中文或英文，没带就发中文。<br>
-The look and wording live in `EmailBuilder.java`; the language follows `Accept-Language` and defaults to Chinese.
+邮件的样子和文字在 `EmailBuilder.java`，小动物在 `MailAnimal.java`，按请求里的 `Accept-Language` 发中文或英文，没带就发中文。为了不进垃圾箱，信里不放图片，还带一份纯文字；网址不是正式域名时只给验证码，不放链接。<br>
+The look and wording live in `EmailBuilder.java`, the animals in `MailAnimal.java`; the language follows `Accept-Language` and defaults to Chinese. To stay out of spam folders, mails carry no images and include a plain-text version; without a public address they give only the code, no link.
 
 **5. 打开谷歌登录（可选）| Google sign-in (optional)**
 
@@ -200,7 +200,8 @@ The passwords in this repository are public examples. Change every one of them. 
 | 换数据库密码 MySQL password | `docker-compose.yml` 的 `MYSQL_ROOT_PASSWORD` 和 mysql 的 healthcheck，再给 `gforo-backend` 加 `SPRING_DATASOURCE_PASSWORD`。只对第一次启动有效，已经有数据的要先在 MySQL 里改 · only applies to a new database |
 | 换 Redis 密码 Redis password | `docker-compose.yml` 里有三处：`--requirepass`、healthcheck、`SPRING_DATA_REDIS_PASSWORD` · three places |
 | 换压缩服务的 Redis 密码 Media password | `docker-compose.yml` 的 `MEDIA_PASSWORD`，只有一处 · one place |
-| 填网站网址 Site address | 给 `gforo-backend` 加 `FRONTEND_URL`，如 `https://example.com`，和网站的 `SITE_URL` 写成一样的。激活邮件、终端和 AI 助手的连接都用它，不填会指向 `http://localhost:5173` · used in activation emails and when tools connect; must equal the site's `SITE_URL` |
+| 填网站网址 Site address | 站长在后台 `/admin/settings/site` 填，如 `https://example.com`，保存后马上生效。激活邮件里的按钮、谷歌登录、终端和 AI 助手的连接、分享卡片都用它。也可以照旧给 `gforo-backend` 加 `FRONTEND_URL`，后台填了就以后台的为准 · set it at `/admin/settings/site`; used by activation emails, Google sign-in, connected tools and share cards. `FRONTEND_URL` still works until an address is saved there |
+| 验证码和改名的时间 Codes and changes | 也在 `/admin/settings/site`：验证码几分钟内有效、隔几分钟能再发一封、几天能改一次用户名和邮箱 · how long codes last, how soon another email can go out, and how often a username or email can change |
 | 开 HTTPS | 放在网站前面。网页推送只有 HTTPS 能用；浏览器不直接连后端 · in front of the site; web push needs it |
 | 让限次数认得出访客 Visitor addresses | 网站前面的代理要写 `X-Forwarded-For`，不然所有没登录的人会算成同一个。前面还有 CDN，或者网站和后端不在同一个内网时，把它们的地址写进 `GFORO_TRUSTED_PROXIES` · the proxy in front of the site must set `X-Forwarded-For`; list CDN or public proxy addresses in `GFORO_TRUSTED_PROXIES` |
 | 不要公开自己打的包和镜像 Keep your builds private | 里面有你本机的配置，可能带着密码 · they carry your local settings, which may include passwords |
@@ -261,8 +262,8 @@ All in `UploadSettings`, stored in the database and edited in the admin pages: o
 **占多少内存 Memory**：上限写在 `docker-compose.yml` 的 `mem_limit`。后端给 512 MB，同时 200 个人看帖子没有问题；人更多就先调大它，Java 会跟着多用。再多的请求会排队（`gforo.max-requests`），不会一起挤垮。<br>
 Limits are `mem_limit` in `docker-compose.yml`. The backend gets 512 MB, enough for 200 people reading at once; raise it first when you grow, and Java uses more by itself. Beyond that, requests wait in line (`gforo.max-requests`) instead of bringing it down.
 
-**权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。在后台“身份”里改，没有人能给出自己没有的权限；邮箱和谷歌登录的设置只有站长能动。<br>
-Four tables, checked with `@PreAuthorize`; moderators can be limited to one board. Edit them under admin → Roles. Nobody can hand out a permission they lack, and only the owner can change the mail and Google settings.
+**权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。在后台“身份”里改，没有人能给出自己没有的权限；网站、邮箱、谷歌登录和 AI 的设置只有站长能动。<br>
+Four tables, checked with `@PreAuthorize`; moderators can be limited to one board. Edit them under admin → Roles. Nobody can hand out a permission they lack, and only the owner can change the site, mail, Google and AI settings.
 
 **操作记录 Activity log**：管理接口上加 `@Logged(...)`，做成功了就记一笔，没做成的不记；动了谁、改了什么，由服务写进 `AdminNote`。新加的管理接口忘了写，`AdminLogTest` 会报错。记录只能加，没有修改和删除的接口。<br>
 Put `@Logged(...)` on an admin endpoint and each successful call is recorded; the service adds the details through `AdminNote`. `AdminLogTest` fails if a new admin endpoint leaves it out. Entries can only be added, never changed or removed.
@@ -306,7 +307,7 @@ All in `service/business/google`. An address Google itself runs (Gmail or Worksp
 **私信 Private messages**：先存进数据库，再告诉双方。没存上就明说没发出去。<br>
 A message is saved before either side hears about it. If saving fails, the sender is told.
 
-**找回密码 Password reset**：邮件里的六位数 3 分钟内有效，猜错 5 次或用过一次就作废，而且只认当初要验证码的那台设备。改完密码，所有设备都会退出登录。<br>
+**找回密码 Password reset**：邮件里的六位数平时 3 分钟内有效（后台“网站”里能改），猜错 5 次或用过一次就作废，而且只认当初要验证码的那台设备。改完密码，所有设备都会退出登录。<br>
 The six-digit code lasts 3 minutes, dies after 5 wrong guesses or one use, and only works on the device that asked for it. Changing the password signs out every device.
 
 **限次数 Rate limits**：都在 `service/limiter` 一个模块里。数字全写在 `LimitRules.java` 一张表里，按接口限的加一行就生效；要看是谁、发给谁的，在表里加一条，再到 `Limits.java` 加一个方法。别处只能通过 `Limits` 限次数，绕不过去。登录后按账号算，没登录按网络地址算，超过了返回 429 和要等的秒数。每样都有短时间和一天两个上限，脚本放慢了也不能一直刷。发帖、回复和私信的次数在后台“社区”页改。<br>
@@ -317,7 +318,7 @@ Everything lives in `service/limiter`. All numbers are in one table, `LimitRules
 这几个不用启动别的服务 | These need nothing else running:
 
 ```bash
-./mvnw test -Dtest='AccessTokensTest,ActionLimiterTest,AdminLogTest,AfterCommitTest,AnonymityTest,AnonymousBoardQueriesTest,AnonymousLeaksTest,BodyLimitFilterTest,BountiesTest,BrickServiceTest,CanvasServiceTest,ChallengesTest,ChatMessageDispatcherTest,ClientPagesTest,ConnectPartsTest,ConnectionsTest,ContentGuardTest,DebatePlayTest,EventWorkerTest,FileServiceTest,FileServingTest,FloorEggsTest,GoogleSignInTest,InboxAnonymityTest,InboxTest,LanesTest,LayoutServiceTest,LikeOnceTest,LimitRulesTest,LimitsTest,LiveStreamTest,MailSettingServiceTest,McpControllerTest,McpTextTest,McpToolsTest,MediaServiceTest,MentionsTest,MuteAndLockTest,OpenDescriptionTest,OpenEventsTest,OpenLookingTest,OpenStreamsTest,OpenViewsTest,PostSearchTest,PostSummariesTest,PrivateDataTest,PropheciesTest,QuoteCheckTest,QuotesTest,RecycleBinTest,RelaysTest,RememberedTest,RepeatsTest,ReplySavingTest,RoleRulesTest,SameDayTest,SessionServiceTest,SignInKeyTest,TitleBusinessServiceTest,TokenAuthenticationFilterTest,TokenUserTest,TopicsTest,TreasuresTest,UploadSettingsTest,VisitorAddressTest,WatchingTest,WeatherTest,YearReportsTest'
+./mvnw test -Dtest='AccessTokensTest,ActionLimiterTest,AdminLogTest,AfterCommitTest,AnonymityTest,AnonymousBoardQueriesTest,AnonymousLeaksTest,BodyLimitFilterTest,BountiesTest,BrickServiceTest,CanvasServiceTest,ChallengesTest,ChatMessageDispatcherTest,ClientPagesTest,ConnectPartsTest,ConnectionsTest,ContentGuardTest,DebatePlayTest,EmailTest,EventWorkerTest,FileServiceTest,FileServingTest,FloorEggsTest,GoogleSignInTest,InboxAnonymityTest,InboxTest,LanesTest,LayoutServiceTest,LikeOnceTest,LimitRulesTest,LimitsTest,LiveStreamTest,MailSettingServiceTest,McpControllerTest,McpTextTest,McpToolsTest,MediaServiceTest,MentionsTest,MuteAndLockTest,OpenDescriptionTest,OpenEventsTest,OpenLookingTest,OpenStreamsTest,OpenViewsTest,PostSearchTest,PostSummariesTest,PrivateDataTest,PropheciesTest,QuoteCheckTest,QuotesTest,RecycleBinTest,RelaysTest,RememberedTest,RepeatsTest,ReplySavingTest,RoleRulesTest,SameDayTest,SessionServiceTest,SignInKeyTest,SiteSettingsTest,TitleBusinessServiceTest,TokenAuthenticationFilterTest,TokenUserTest,TopicsTest,TreasuresTest,UploadSettingsTest,VisitorAddressTest,WatchingTest,WeatherTest,YearReportsTest'
 ```
 
 其余的要先有 MySQL 和 Redis。压缩服务自己的测试：<br>

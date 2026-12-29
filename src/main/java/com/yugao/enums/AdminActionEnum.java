@@ -59,7 +59,8 @@ public enum AdminActionEnum {
     MEDIA_OLDER_START(Kind.SITE),
     MEDIA_OLDER_STOP(Kind.SITE),
     AI_SAVE(Kind.SITE),
-    CONNECT_SAVE(Kind.SITE);
+    CONNECT_SAVE(Kind.SITE),
+    SITE_SAVE(Kind.SITE);
 
     private final Kind kind;
 

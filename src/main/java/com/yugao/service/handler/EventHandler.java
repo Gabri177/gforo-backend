@@ -90,18 +90,14 @@ public class EventHandler {
         );
     }
 
-    public void sendHtmlEmail(String to, String subject, String content, String eventType) {
+    public void sendHtmlEmail(HtmlEmail email, String eventType) {
         eventProducer.send(
-                EventTopics.SEND_VERIFICATION_EMAIL, to,
+                EventTopics.SEND_VERIFICATION_EMAIL, email.getTo(),
                 Event.create(
                         eventType,
                         "Email",
                         "null",
-                        HtmlEmail.builder()
-                                .to(to)
-                                .subject(subject)
-                                .content(content)
-                                .build()
+                        email
                 )
         );
     }

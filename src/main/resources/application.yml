@@ -68,8 +68,9 @@ server:
 
 
 
+# 网站网址、验证码和改名的时间，都在后台“网站”里改。这里只是还没改过时的数
 frontend:
-    url: http://localhost:5173
+    url: http://localhost:3000
 
 mybatis-plus:
   global-config:
@@ -89,7 +90,6 @@ captcha:
 
 email:
   active-account:
-    request-expire-time-minutes: 3
     request-interval-time-minutes: 1
 
 change:

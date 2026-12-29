@@ -1,5 +1,6 @@
 package com.yugao.service.validator;
 
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.limiter.Limits;
 import com.yugao.constants.RedisKeyConstants;
 import com.yugao.exception.BusinessException;
@@ -16,11 +17,9 @@ public class CaptchaValidator {
     @Value("${captcha.verifiedSixDigVerifyCodeExpireTimeMinutes}")
     private long verifiedSixDigVerifyCodeExpireTimeMinutes;
 
-    @Value("${captcha.sixDigVerifyCodeExpireTimeMinutes}")
-    private long sixDigVerifyCodeExpireTimeMinutes;
-
     private final RedisService redisService;
     private final Limits limits;
+    private final SiteSettings site;
 
     // 判断是否已经通过数字验证码验证
     private boolean isSixDigitCaptchaVerified(String scene, String symbol) {
@@ -43,7 +42,7 @@ public class CaptchaValidator {
         if (expected == null)
             throw new BusinessException(ResultCodeEnum.SIX_DIGIT_CAPTCHA_EXPIRED);
         // 猜错几次就作废，不然几个小时就能试出来。先记次数再比对，同时发很多个请求也只有前几个有效
-        if (!limits.codeTry(key, sixDigVerifyCodeExpireTimeMinutes)) {
+        if (!limits.codeTry(key, site.codeMinutes())) {
             redisService.delete(key);
             throw new BusinessException(ResultCodeEnum.SIX_DIGIT_CAPTCHA_EXPIRED);
         }

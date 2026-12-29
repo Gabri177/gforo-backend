@@ -49,8 +49,7 @@ public class AdminMailSettingController {
     @PostMapping("/test")
     public ResponseEntity<ResultFormat> sendTestMail(@Validated @RequestBody TestMailDTO dto) {
         try {
-            EmailBuilder.Mail mail = emailBuilder.test();
-            mailClient.sendOrThrow(dto.getTo(), mail.subject(), mail.html(), true);
+            mailClient.sendOrThrow(emailBuilder.test().to(dto.getTo()));
             return ResultResponse.success(new MailTestResultVO(true, null));
         } catch (BusinessException e) {
             throw e;

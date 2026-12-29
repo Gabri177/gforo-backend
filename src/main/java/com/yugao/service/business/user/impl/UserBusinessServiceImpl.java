@@ -161,14 +161,8 @@ public class UserBusinessServiceImpl implements UserBusinessService {
         String code = captchaService.generateSixDigitCaptcha(
                 RedisKeyConstants.CHANGE_EMAIL,
                 userVerifyEmailDTO.getEmail());
-        EmailBuilder.Mail mail = emailBuilder.changeEmail(code);
         // 放到后台去发，不用等
-        eventHandler.sendHtmlEmail(
-                userVerifyEmailDTO.getEmail(),
-                mail.subject(),
-                mail.html(),
-                EventTypes.CHANGE_EMAIL
-        );
+        eventHandler.sendHtmlEmail(emailBuilder.changeEmail(code).to(userVerifyEmailDTO.getEmail()), EventTypes.CHANGE_EMAIL);
 
         return ResultResponse.success(null);
     }

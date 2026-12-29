@@ -5,9 +5,9 @@ import com.yugao.exception.BusinessException;
 import com.yugao.security.LoginUser;
 import com.yugao.security.TokenUser;
 import com.yugao.service.business.community.CommunitySettings;
+import com.yugao.service.business.system.SiteSettings;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
@@ -33,9 +33,7 @@ public class Limits {
     private final ActionLimiter limiter;
     private final UnansweredChats unanswered;
     private final CommunitySettings settings;
-
-    @Value("${email.active-account.request-interval-time-minutes}")
-    private long mailIntervalMinutes;
+    private final SiteSettings site;
 
     /** 按接口限的。login 是谁登录了，没登录是 null；address 是从哪里来的，用得着时才去找。Redis 坏了就不限。 */
     public Wait request(String method, String path, LoginUser login, Supplier<String> address) {
@@ -134,7 +132,7 @@ public class Limits {
 
     /** 同一个邮箱，隔几分钟才能再发一封。 */
     public void mail(String email) {
-        if (!limiter.first("mail", email.trim().toLowerCase(Locale.ROOT), Duration.ofMinutes(mailIntervalMinutes)))
+        if (!limiter.first("mail", email.trim().toLowerCase(Locale.ROOT), Duration.ofMinutes(site.mailMinutes())))
             throw new BusinessException(ResultCodeEnum.TOO_SHORT_INTERVAL);
     }
 

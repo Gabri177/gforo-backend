@@ -7,10 +7,10 @@ import com.yugao.enums.StatusEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.service.data.user.UserService;
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.handler.UserHandler;
 import com.yugao.util.security.PasswordUtil;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.temporal.ChronoUnit;
@@ -22,12 +22,8 @@ public class UserValidator {
 
     private final UserService userService;
     private final UserHandler userHandler;
+    private final SiteSettings site;
 
-    @Value("${change.email-change-interval-limit-days}")
-    private Long emailChangeIntervalLimitDays;
-
-    @Value("${change.username-change-interval-limit-days}")
-    private Long usernameChangeIntervalLimitDays;
 
     public User validateUserIdExists(Long userId) {
         // 111111111111111
@@ -89,7 +85,7 @@ public class UserValidator {
         long diff = ChronoUnit.DAYS.between(
                 lastEmailUpdateTime.toInstant(),
                 new Date().toInstant());
-        if (diff < emailChangeIntervalLimitDays)
+        if (diff < site.emailDays())
             throw new BusinessException(ResultCodeEnum.EMAIL_CHANGE_INTERVAL_TOO_SHORT);
     }
 
@@ -100,7 +96,7 @@ public class UserValidator {
         long diff = ChronoUnit.DAYS.between(
                 lastUsernameUpdateTime.toInstant(),
                 new Date().toInstant());
-        if (diff < usernameChangeIntervalLimitDays)
+        if (diff < site.usernameDays())
             throw new BusinessException(ResultCodeEnum.USERNAME_CHANGE_INTERVAL_TOO_SHORT);
     }
 

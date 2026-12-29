@@ -3,10 +3,10 @@ package com.yugao.service.limiter;
 import com.yugao.enums.ResultCodeEnum;
 import com.yugao.exception.BusinessException;
 import com.yugao.service.business.community.CommunitySettings;
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.limiter.ActionLimiter.Limit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
 
@@ -21,11 +21,12 @@ class LimitsTest {
     private final ActionLimiter limiter = mock(ActionLimiter.class);
     private final UnansweredChats unanswered = mock(UnansweredChats.class);
     private final CommunitySettings settings = mock(CommunitySettings.class);
-    private final Limits limits = new Limits(limiter, unanswered, settings);
+    private final SiteSettings site = mock(SiteSettings.class);
+    private final Limits limits = new Limits(limiter, unanswered, settings, site);
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(limits, "mailIntervalMinutes", 3L);
+        when(site.mailMinutes()).thenReturn(3);
         when(limiter.first(anyString(), any(), any())).thenReturn(true);
     }
 

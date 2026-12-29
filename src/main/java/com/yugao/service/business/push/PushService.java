@@ -1,6 +1,7 @@
 package com.yugao.service.business.push;
 
 import com.yugao.util.content.PlainText;
+import com.yugao.service.business.connect.SiteAddress;
 import com.yugao.service.business.anonymous.Anonymity;
 import com.yugao.domain.comment.Comment;
 import com.yugao.domain.notification.Notification;
@@ -57,9 +58,7 @@ public class PushService {
     private final UserHandler userHandler;
     private final Anonymity anonymity;
     private final CommentService commentService;
-
-    @Value("${frontend.url:}")
-    private String site;
+    private final SiteAddress site;
 
     /** 只给测试用：再放行几个地址，逗号分开 */
     @Value("${gforo.push.test-origins:}")
@@ -195,7 +194,8 @@ public class PushService {
                 byte[] body = json.writeValueAsBytes(Map.of("title", "en".equals(row.lang()) ? push.enTitle() : push.zhTitle(),
                         "body", push.body(), "url", push.url(), "tag", push.tag()));
                 // 联系方式按规定要写，用网站的网址
-                String contact = site.startsWith("https://") ? site : "mailto:webmaster@example.com";
+                String home = site.own();
+                String contact = home.startsWith("https://") ? home : "mailto:webmaster@example.com";
                 HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10))
                         .header("Content-Encoding", "aes128gcm").header("Content-Type", "application/octet-stream")
                         .header("TTL", "86400").header("Urgency", "normal")

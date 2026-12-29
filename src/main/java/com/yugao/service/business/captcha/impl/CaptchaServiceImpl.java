@@ -10,6 +10,7 @@ import com.yugao.result.ResultFormat;
 import com.yugao.result.ResultResponse;
 import com.yugao.service.base.RedisService;
 import com.yugao.service.business.captcha.CaptchaService;
+import com.yugao.service.business.system.SiteSettings;
 import com.yugao.util.captcha.VerificationUtil;
 import com.yugao.vo.captcha.CaptchaGraphVO;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +24,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CaptchaServiceImpl implements CaptchaService {
 
-    @Value("${captcha.sixDigVerifyCodeExpireTimeMinutes}")
-    private long sixDigVerifyCodeExpireTimeMinutes;
-
     @Value("${captcha.expire-time-minutes}")
     private Long captchaExpireTimeMinutes;
 
@@ -34,6 +32,7 @@ public class CaptchaServiceImpl implements CaptchaService {
 
     private final RedisService redisService;
     private final Limits limits;
+    private final SiteSettings site;
 
     // 判断是否通过验证码
     public boolean verifyGraphCaptcha(String captchaId, String captchaCode) {
@@ -107,7 +106,7 @@ public class CaptchaServiceImpl implements CaptchaService {
         redisService.setTemporarilyByMinutes(
                 RedisKeyConstants.buildSixDigitCaptchaKey(scene, symbol),
                 sixDigVerifyCode,
-                sixDigVerifyCodeExpireTimeMinutes);
+                site.codeMinutes());
         return sixDigVerifyCode;
     }
 
