@@ -1,0 +1,31 @@
+# 装到服务器上时，在 docker-compose.yml 上面加的几样。sh server/setup.sh 会把它写进 .env，以后照常用 docker compose 就行。
+# 所有容器的名字都带 gforo-，只在服务器自己里面开一个口给 nginx 转，别的项目碰不到，也不受影响。
+services:
+  gforo-backend:
+    build:
+      args:
+        JAR_FROM: source
+    environment:
+      # 前面有 CDN 时，把它的地址写进 .env 的 GFORO_TRUSTED_PROXIES
+      GFORO_TRUSTED_PROXIES: ${GFORO_TRUSTED_PROXIES:-}
+
+  # 网站
+  web:
+    build: ${GFORO_WEB:-https://github.com/Gabri177/gforo-frontend.git#main}
+    restart: unless-stopped
+    mem_limit: 448m
+    depends_on:
+      - gforo-backend
+    environment:
+      GFORO_API_BASE: http://gforo-backend:8080/api
+      GFORO_WS_BASE: ws://gforo-backend:8081
+    ports:
+      - "127.0.0.1:${GFORO_PORT:-3000}:3000"
+
+  # 压图片和视频。内存紧就把 .env 里的 COMPOSE_PROFILES 清空，网站照样能用，只是不再压
+  media:
+    profiles: ["media"]
+
+  # 用服务器上现有的 nginx，不用自带的
+  nginx:
+    profiles: ["own-nginx"]

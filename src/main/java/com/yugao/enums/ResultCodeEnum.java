@@ -68,6 +68,7 @@ public enum ResultCodeEnum {
     PERMISSION_NOT_EXISTS(40052, "Permission not exists"),
     ROLE_LEVEL_NOT_ENOUGH(40053, "You cannot assign a role with a lower level than your own"),
     INVALID_LIKE_TYPE(40054, "Invalid like type"),
+    TOO_MANY_WRONG_PASSWORDS(40055, "Too many wrong passwords for this account, please wait"),
     INVALID_BOOLEAN_ENUM(70005, "Invalid boolean enum"),
     SERIALIZATION_ERROR(70006, "Serialization error"),
     DESERIALIZATION_ERROR(70007, "Deserialization error"),

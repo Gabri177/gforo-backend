@@ -20,7 +20,7 @@ import java.util.Date;
 public class SiteSettings {
 
     static final String ADDRESS = "site.address", CODE_MINUTES = "account.code-minutes", MAIL_MINUTES = "account.mail-minutes",
-            USERNAME_DAYS = "account.username-days", EMAIL_DAYS = "account.email-days";
+            USERNAME_DAYS = "account.username-days", EMAIL_DAYS = "account.email-days", LOGIN_TRIES = "account.login-tries";
 
     private final SystemSettingMapper mapper;
     private final TransactionTemplate transaction;
@@ -35,8 +35,10 @@ public class SiteSettings {
     private int fileUsernameDays;
     @Value("${change.email-change-interval-limit-days:30}")
     private int fileEmailDays;
+    @Value("${login.wrong-password-tries:10}")
+    private int fileLoginTries;
 
-    public record View(String address, int codeMinutes, int mailMinutes, int usernameDays, int emailDays, Date updateTime) {}
+    public record View(String address, int codeMinutes, int mailMinutes, int loginTries, int usernameDays, int emailDays, Date updateTime) {}
 
     /** 谁都能看的：页面要写“几天内不能再改”，网站的服务器要知道自己的网址。 */
     public record Open(String address, int usernameDays, int emailDays) {}
@@ -75,6 +77,11 @@ public class SiteSettings {
         return Math.max(1, number(MAIL_MINUTES, fileMailMinutes));
     }
 
+    /** 同一个账号连着输错几次密码，就要等一会儿。 */
+    public int loginTries() {
+        return Math.max(3, number(LOGIN_TRIES, fileLoginTries));
+    }
+
     /** 几天能改一次用户名，0 是随时能改。 */
     public int usernameDays() {
         return number(USERNAME_DAYS, fileUsernameDays);
@@ -90,7 +97,7 @@ public class SiteSettings {
 
     public View view() {
         SystemSetting last = mapper.selectById(ADDRESS);
-        return new View(address(), codeMinutes(), mailMinutes(), usernameDays(), emailDays(), last == null ? null : last.getUpdateTime());
+        return new View(address(), codeMinutes(), mailMinutes(), loginTries(), usernameDays(), emailDays(), last == null ? null : last.getUpdateTime());
     }
 
     public void save(SiteSettingDTO dto, Long userId) {
@@ -102,6 +109,7 @@ public class SiteSettings {
             mapper.upsert(ADDRESS, address, userId);
             mapper.upsert(CODE_MINUTES, dto.codeMinutes().toString(), userId);
             mapper.upsert(MAIL_MINUTES, dto.mailMinutes().toString(), userId);
+            mapper.upsert(LOGIN_TRIES, dto.loginTries().toString(), userId);
             mapper.upsert(USERNAME_DAYS, dto.usernameDays().toString(), userId);
             mapper.upsert(EMAIL_DAYS, dto.emailDays().toString(), userId);
         });

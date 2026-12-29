@@ -30,6 +30,8 @@ public class Limits {
     /** 还要等几秒。day 是一天的次数用完了，不是手太快。 */
     public record Wait(long seconds, boolean day) {}
 
+    private static final String LOGIN = "login-password";
+
     private final ActionLimiter limiter;
     private final UnansweredChats unanswered;
     private final CommunitySettings settings;
@@ -126,6 +128,51 @@ public class Limits {
     /** 让 AI 总结一个帖子。siteMax 是全站一天最多几次。 */
     public void summary(Long userId, int siteMax) {
         limiter.check(LimitRules.SUMMARY.of(userId), LimitRules.SUMMARY_ALL.of("all", siteMax));
+    }
+
+    // —— 输密码
+
+    /**
+     * 登录时，比对密码之前先记一次，对了再清掉。同一个账号连着输错太多次就要等一会儿，换着地址来猜也一样。
+     * 在这台设备上登录成功过的人单独算，别人乱猜不会把他也关在门外。
+     */
+    public void loginTry(Long userId, String device) {
+        passwordTry(LOGIN, loginOf(userId, device));
+    }
+
+    public void loggedIn(Long userId, String device) {
+        limiter.reset(LOGIN, loginOf(userId, device));
+        limiter.remember("login-device", deviceOf(userId, device), LimitRules.DEVICE_KEPT);
+    }
+
+    /** 用邮件重设了密码，是本人，重新数。 */
+    public void passwordReset(Long userId, String device) {
+        limiter.reset(LOGIN, userId);
+        loggedIn(userId, device);
+    }
+
+    /** 改密码时填现在的密码，和登录分开数。 */
+    public void oldPasswordTry(Long userId) {
+        passwordTry("old-password", userId);
+    }
+
+    public void oldPasswordRight(Long userId) {
+        limiter.reset("old-password", userId);
+    }
+
+    private void passwordTry(String action, Object who) {
+        Wait wait = limiter.hit(List.of(new ActionLimiter.Limit(action, who, site.loginTries(), LimitRules.WRONG_PASSWORD_WAIT)));
+        if (wait != null)
+            throw new BusinessException(ResultCodeEnum.TOO_MANY_WRONG_PASSWORDS, wait);
+    }
+
+    private Object loginOf(Long userId, String device) {
+        String known = deviceOf(userId, device);
+        return limiter.remembers("login-device", known) ? known : userId;
+    }
+
+    private static String deviceOf(Long userId, String device) {
+        return content(userId, device == null ? "" : device);
     }
 
     // —— 邮件和验证码

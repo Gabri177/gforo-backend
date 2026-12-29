@@ -92,6 +92,10 @@ email:
   active-account:
     request-interval-time-minutes: 1
 
+login:
+  # 同一个账号连着输错这么多次密码，要等 15 分钟
+  wrong-password-tries: 10
+
 change:
   email-change-interval-limit-days: 30
   username-change-interval-limit-days: 30

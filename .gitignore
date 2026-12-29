@@ -42,3 +42,7 @@ application-local.yml
 
 ### Tool files ###
 /.omo/
+
+### server/setup.sh 生成的，里面有密码 ###
+/.env
+/server/gforo.nginx.conf

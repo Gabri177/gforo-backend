@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,5 +60,38 @@ class LimitsTest {
         doThrow(new BusinessException(ResultCodeEnum.TOO_MANY_ACTIONS)).when(limiter).check(new Limit("new-chat-day", 7L, 30, Duration.ofDays(1)));
         assertThrows(BusinessException.class, () -> limits.startChat(7L, 8L));
         verifyNoInteractions(unanswered);
+    }
+
+    /** 换着地址来猜同一个账号，都记在账号头上 */
+    @Test
+    void guessingOnePasswordRunsOutForTheAccount() {
+        when(site.loginTries()).thenReturn(5);
+        limits.loginTry(7L, "陌生的设备");
+        verify(limiter).hit(List.of(new Limit("login-password", 7L, 5, Duration.ofMinutes(15))));
+        when(limiter.hit(any())).thenReturn(new Limits.Wait(600, false));
+        BusinessException refused = assertThrows(BusinessException.class, () -> limits.loginTry(7L, null));
+        assertEquals(ResultCodeEnum.TOO_MANY_WRONG_PASSWORDS, refused.getResultCode());
+        assertEquals(new Limits.Wait(600, false), refused.getData());
+    }
+
+    /** 别人把次数用完了，本人在自己用过的设备上照样能登录 */
+    @Test
+    void aKnownDeviceIsCountedOnItsOwn() {
+        when(site.loginTries()).thenReturn(5);
+        limits.loggedIn(7L, "自己的手机");
+        var known = mockingDetails(limiter).getInvocations().stream().filter(call -> call.getMethod().getName().equals("remember")).findFirst().orElseThrow().getArgument(1);
+        when(limiter.remembers("login-device", known)).thenReturn(true);
+        limits.loginTry(7L, "自己的手机");
+        verify(limiter).hit(List.of(new Limit("login-password", known, 5, Duration.ofMinutes(15))));
+        // 在别的账号上不算认识
+        limits.loginTry(8L, "自己的手机");
+        verify(limiter).hit(List.of(new Limit("login-password", 8L, 5, Duration.ofMinutes(15))));
+    }
+
+    @Test
+    void resettingByMailStartsOver() {
+        limits.passwordReset(7L, "新设备");
+        verify(limiter, atLeastOnce()).reset("login-password", 7L);
+        verify(limiter).remember(eq("login-device"), any(), eq(Duration.ofDays(90)));
     }
 }

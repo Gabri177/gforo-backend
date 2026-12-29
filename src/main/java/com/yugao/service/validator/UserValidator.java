@@ -9,6 +9,7 @@ import com.yugao.enums.ResultCodeEnum;
 import com.yugao.service.data.user.UserService;
 import com.yugao.service.business.system.SiteSettings;
 import com.yugao.service.handler.UserHandler;
+import com.yugao.service.limiter.Limits;
 import com.yugao.util.security.PasswordUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ public class UserValidator {
     private final UserService userService;
     private final UserHandler userHandler;
     private final SiteSettings site;
+    private final Limits limits;
 
 
     public User validateUserIdExists(Long userId) {
@@ -53,9 +55,12 @@ public class UserValidator {
         // 用谷歌注册的人还没有密码，第一次设不用填旧的
         if (currentPassword == null)
             return;
+        limits.oldPasswordTry(userDomain.getId());
         if (oldRawPassword == null || !PasswordUtil.matches(oldRawPassword, currentPassword)) {
             throw new BusinessException(ResultCodeEnum.OLD_PASSWORD_INCORRECT);
         }
+
+        limits.oldPasswordRight(userDomain.getId());
 
         if (PasswordUtil.matches(newRawPassword, currentPassword)) {
             throw new BusinessException(ResultCodeEnum.NEW_PASSWORD_SAME);
@@ -65,8 +70,10 @@ public class UserValidator {
     public User validateLoginCredentials(UserRegisterDTO dto) {
         User user = userService.getUserByName(dto.getUsername());
         if (user == null) throw new BusinessException(ResultCodeEnum.USER_NOT_FOUND);
+        limits.loginTry(user.getId(), dto.getSymbol());
         if (!PasswordUtil.matches(dto.getPassword(), user.getPassword()))
             throw new BusinessException(ResultCodeEnum.PASSWORD_NOT_MATCH);
+        limits.loggedIn(user.getId(), dto.getSymbol());
         if (user.getStatus() != StatusEnum.NORMAL)
             throw new BusinessException(ResultCodeEnum.USER_ACCOUNT_ABNORMAL);
 

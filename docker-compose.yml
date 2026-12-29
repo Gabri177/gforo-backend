@@ -1,16 +1,18 @@
+# 自己电脑上用的，密码都是示例。装到服务器上，运行 sh server/setup.sh：密码自动生成，不占 80 端口，也不会和别的项目撞名字
 services:
   mysql:
     image: mysql:8.0
     restart: unless-stopped
-    container_name: mysql
-    mem_limit: 1g
+    # 小论坛够用了。后面几项是为了少占内存：关掉它给自己记的账，缓存只留 64 MB。帖子有几十万篇时，把缓存和上限一起调大
+    mem_limit: 512m
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=64M", "--max-connections=60", "--table-open-cache=400", "--table-definition-cache=400", "--skip-log-bin"]
     environment:
-      MYSQL_ROOT_PASSWORD: &mysql-password 123456
+      MYSQL_ROOT_PASSWORD: &mysql-password ${GFORO_DB_PASSWORD:-123456}
       MYSQL_DATABASE: gforo
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p123456 --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -19,19 +21,19 @@ services:
   redis:
     image: redis:7
     restart: unless-stopped
-    container_name: redis
-    mem_limit: 512m
+    mem_limit: 256m
     # 先把以前的数据接过来再启动，见脚本里的说明
     entrypoint: ["sh", "/scripts/start.sh"]
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "Redis123456"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${GFORO_REDIS_PASSWORD:-Redis123456}"]
     environment:
-      MEDIA_PASSWORD: &media-password Media123456
+      MEDIA_PASSWORD: &media-password ${GFORO_MEDIA_PASSWORD:-Media123456}
+      REDISCLI_AUTH: ${GFORO_REDIS_PASSWORD:-Redis123456}
     networks: [default, media]
     volumes:
       - ./redis:/scripts:ro
       - redis-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a Redis123456 ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -41,10 +43,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: gforo-backend
     # 小论坛够用了。人多时先加这个，Java 会自己跟着多用
-    mem_limit: 512m
-    restart: on-failure
+    mem_limit: 448m
+    restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
@@ -52,8 +53,9 @@ services:
         condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/gforo
+      SPRING_DATASOURCE_PASSWORD: ${GFORO_DB_PASSWORD:-123456}
       SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PASSWORD: Redis123456
+      SPRING_DATA_REDIS_PASSWORD: ${GFORO_REDIS_PASSWORD:-Redis123456}
     volumes:
       - gforo-data:/app/data
 
@@ -85,7 +87,6 @@ services:
 
   nginx:
     image: nginx:latest
-    container_name: nginx
     mem_limit: 128m
     restart: unless-stopped
     depends_on:

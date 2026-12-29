@@ -8,3 +8,8 @@ data
 backups
 init.sql
 .omo
+.env
+server
+docs
+# 本机的配置里可能有密码，不能装进镜像
+**/application-local.yml

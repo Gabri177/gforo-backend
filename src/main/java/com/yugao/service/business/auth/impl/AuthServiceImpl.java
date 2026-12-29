@@ -116,6 +116,7 @@ public class AuthServiceImpl implements AuthService {
             return ResultResponse.error(ResultCodeEnum.SQL_UPDATING_ERROR);
         }
 
+        limits.passwordReset(existUser.getId(), userForgetPasswordResetDTO.getSymbol());
         userHandler.deleteUserCache(existUser.getId());
         // 改密码多半是怕别人在用，所有设备都退出
         sessionService.removeAllSessions(existUser.getId());

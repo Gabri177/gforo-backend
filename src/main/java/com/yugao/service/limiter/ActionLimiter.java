@@ -71,6 +71,15 @@ class ActionLimiter {
         return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(action, who), "1", window));
     }
 
+    /** 记住这件事，过 window 才忘。 */
+    void remember(String action, Object who, Duration window) {
+        redis.opsForValue().set(key(action, who), "1", window);
+    }
+
+    boolean remembers(String action, Object who) {
+        return Boolean.TRUE.equals(redis.hasKey(key(action, who)));
+    }
+
     void reset(String action, Object who) {
         redis.delete(key(action, who));
     }

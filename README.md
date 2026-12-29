@@ -8,6 +8,7 @@
 <p align="center">
   <a href="#features">功能 Features</a> ·
   <a href="#run">运行 Get started</a> ·
+  <a href="#server">装到服务器 Server</a> ·
   <a href="#live">上线前 Before going live</a> ·
   <a href="#architecture">结构 Architecture</a> ·
   <a href="#backup">备份 Backups</a> ·
@@ -189,19 +190,52 @@ The look and wording live in `EmailBuilder.java`, the animals in `MailAnimal.jav
 用站长账号打开 `/admin/settings/google`，照页面上的五步在谷歌那边建好，再把客户端 ID 和密钥填进来。密钥加密保存，不会再显示。正式网址必须是 HTTPS。<br>
 Open `/admin/settings/google` as the owner, follow the five steps shown there, then paste the client ID and secret. The secret is stored encrypted and never shown again. A public address must use HTTPS.
 
+<a id="server"></a>
+## 🌐 装到服务器 | On a server
+
+可以和别的项目放在同一台服务器上。只要有 Docker，不用装 Java 和 Node，把 `forum.example.com` 换成论坛的域名：<br>
+It can share a server with other projects. Only Docker is needed, not Java or Node. Put in your forum's domain:
+
+```bash
+git clone https://github.com/Gabri177/gforo-backend.git
+cd gforo-backend
+sh server/setup.sh forum.example.com
+```
+
+脚本会生成密码、构建后端和网站、启动，最后写出剩下的三步：交给服务器上现有的 nginx 并开 HTTPS，看站长的密码，到后台填网址和邮箱。<br>
+The script makes the passwords, builds and starts everything, then prints the three steps left: hand it to your existing nginx with HTTPS, read the owner's password, and set the address and mail account.
+
+- **不影响别的项目 Keeps to itself**：容器的名字都带 `gforo-`，数据库和 Redis 不对外开，只在服务器自己里面开一个口给 nginx（从 3000 开始找空的）。<br><sub>Every container is named `gforo-…`, the database and Redis are not exposed, and only one local port is opened for nginx, the first free one from 3000.</sub>
+- **占多少内存 Memory**：12 个人同时不停地看，一共约 660 MB；压 4K 视频时会再多 500 MB 左右。留 1.5 GB 比较稳。内存紧就把 `.env` 里的 `COMPOSE_PROFILES` 清空，再运行一次脚本，图片和视频不再压小，别的照常。构建时要 2 GB 空着的内存（swap 也算），不够的话脚本会先停下，告诉你怎么加，不会挤到别的项目。<br><sub>About 660 MB with 12 people reading non-stop, and some 500 MB more while a 4K video is compressed; 1.5 GB free is comfortable. To skip compression, clear `COMPOSE_PROFILES` in `.env` and run the script again. Building needs 2 GB free, swap included; with less the script stops first and shows how to add some, so your other projects are not pushed out.</sub>
+- **挡住猛刷的 Rate limit**：生成的 `server/gforo.nginx.conf` 里，同一个地址每秒最多 20 次，正常看帖碰不到。前面有 CDN 时，先按文件里写的认出访客的地址。<br><sub>The generated nginx file allows 20 requests a second per address. Behind a CDN, restore visitor addresses first, as the file explains.</sub>
+- **更新 Update**：`git pull` 以后再运行一次 `sh server/setup.sh`，密码和数据都不变。更新时会断开半分钟左右。<br><sub>Run `git pull`, then the script again. Passwords and data stay; the site is away for about half a minute.</sub>
+- **`.env` 要留好 Keep `.env`**：里面是数据库的密码，丢了就打不开数据，也不要发给别人。平时的 `docker compose` 命令照常在这个文件夹里用。<br><sub>It holds the database password: without it the data can't be opened. Use `docker compose` in this folder as usual.</sub>
+
+**把以前装的搬过来 | Move an older install**：以前直接用 `docker compose up` 装的，在原来的文件夹里先[备份](#backup)一次，再：<br>
+If you installed with plain `docker compose up`, [back up](#backup) in that folder first, then:
+
+```bash
+docker compose down                                # 停掉旧的，数据还留着 | stop the old one, its data stays
+git pull
+GFORO_FRESH=1 sh server/setup.sh forum.example.com
+docker compose stop gforo-backend redis
+docker compose run --rm restore 20261224_040000    # 换成刚才那一份 | the backup you just made
+docker compose start redis gforo-backend
+```
+
 <a id="live"></a>
 ## 🔒 正式上线前 | Before going live
 
-仓库里的密码都是示例，谁都看得到，上线前一定要换。登录和加密用的密钥不在仓库里，第一次启动时各自生成，存在 `data/`，备份里也有。<br>
-The passwords in this repository are public examples. Change every one of them. The sign-in and encryption keys are not in the repository: each install makes its own in `data/`, and backups include them.
+用 `server/setup.sh` 装的，前三行的密码已经换好了。自己用 `docker compose up` 装的，仓库里的密码都是示例，谁都看得到，上线前一定要换。登录和加密用的密钥不在仓库里，第一次启动时各自生成，存在 `data/`，备份里也有。<br>
+With `server/setup.sh` the three passwords below are already set. Otherwise the ones in this repository are public examples: change every one of them. The sign-in and encryption keys are not in the repository: each install makes its own in `data/`, and backups include them.
 
 | 要做的 To do | 在哪里 Where |
 |---|---|
-| 换数据库密码 MySQL password | `docker-compose.yml` 的 `MYSQL_ROOT_PASSWORD` 和 mysql 的 healthcheck，再给 `gforo-backend` 加 `SPRING_DATASOURCE_PASSWORD`。只对第一次启动有效，已经有数据的要先在 MySQL 里改 · only applies to a new database |
-| 换 Redis 密码 Redis password | `docker-compose.yml` 里有三处：`--requirepass`、healthcheck、`SPRING_DATA_REDIS_PASSWORD` · three places |
-| 换压缩服务的 Redis 密码 Media password | `docker-compose.yml` 的 `MEDIA_PASSWORD`，只有一处 · one place |
+| 换数据库密码 MySQL password | 在 `docker-compose.yml` 旁边的 `.env` 里写 `GFORO_DB_PASSWORD=`。只对第一次启动有效，已经有数据的要先在 MySQL 里改 · only applies to a new database |
+| 换 Redis 密码 Redis password | 同一个 `.env` 里写 `GFORO_REDIS_PASSWORD=` · in the same `.env` |
+| 换压缩服务的 Redis 密码 Media password | 同一个 `.env` 里写 `GFORO_MEDIA_PASSWORD=` · in the same `.env` |
 | 填网站网址 Site address | 站长在后台 `/admin/settings/site` 填，如 `https://example.com`，保存后马上生效。激活邮件里的按钮、谷歌登录、终端和 AI 助手的连接、分享卡片都用它。也可以照旧给 `gforo-backend` 加 `FRONTEND_URL`，后台填了就以后台的为准 · set it at `/admin/settings/site`; used by activation emails, Google sign-in, connected tools and share cards. `FRONTEND_URL` still works until an address is saved there |
-| 验证码和改名的时间 Codes and changes | 也在 `/admin/settings/site`：验证码几分钟内有效、隔几分钟能再发一封、几天能改一次用户名和邮箱 · how long codes last, how soon another email can go out, and how often a username or email can change |
+| 验证码、密码和改名 Codes, passwords and changes | 也在 `/admin/settings/site`：验证码几分钟内有效、隔几分钟能再发一封、密码连着输错几次要等 15 分钟、几天能改一次用户名和邮箱 · how long codes last, how soon another email can go out, how many wrong passwords before a 15 minute wait, and how often a username or email can change |
 | 开 HTTPS | 放在网站前面。网页推送只有 HTTPS 能用；浏览器不直接连后端 · in front of the site; web push needs it |
 | 让限次数认得出访客 Visitor addresses | 网站前面的代理要写 `X-Forwarded-For`，不然所有没登录的人会算成同一个。前面还有 CDN，或者网站和后端不在同一个内网时，把它们的地址写进 `GFORO_TRUSTED_PROXIES` · the proxy in front of the site must set `X-Forwarded-For`; list CDN or public proxy addresses in `GFORO_TRUSTED_PROXIES` |
 | 不要公开自己打的包和镜像 Keep your builds private | 里面有你本机的配置，可能带着密码 · they carry your local settings, which may include passwords |
@@ -259,8 +293,8 @@ The backend only queues work and records results; `media/` does the rest, one vi
 **上传的上限 Upload limits**：都在 `service/business/file/UploadSettings`，存在数据库里，在后台改。每人有三样：一张图片、一个视频或文件、总空间，取自己所有称号里最大的，所以升级不会变少。`gforo.files.max-file-mb`（1024）是后台能填的最大的数。一次请求最多 50 MB，更大的要分块（`/api/file/pieces`，开放接口是 `/open/v1/uploads`）。<br>
 All in `UploadSettings`, stored in the database and edited in the admin pages: one picture, one video or file, and total space, taking the largest among a member's titles. `gforo.files.max-file-mb` (1024) caps what admins can enter. A single request carries at most 50 MB; larger files go in pieces.
 
-**占多少内存 Memory**：上限写在 `docker-compose.yml` 的 `mem_limit`。后端给 512 MB，同时 200 个人看帖子没有问题；人更多就先调大它，Java 会跟着多用。再多的请求会排队（`gforo.max-requests`），不会一起挤垮。<br>
-Limits are `mem_limit` in `docker-compose.yml`. The backend gets 512 MB, enough for 200 people reading at once; raise it first when you grow, and Java uses more by itself. Beyond that, requests wait in line (`gforo.max-requests`) instead of bringing it down.
+**占多少内存 Memory**：上限写在 `docker-compose.yml` 的 `mem_limit`。MySQL 给 512 MB，后端给 448 MB，平时用到约 190 和 310 MB，试过 200 个人同时看。人多了先调大后端，Java 会跟着多用；帖子有几十万篇时，把 MySQL 的 `--innodb-buffer-pool-size` 和上限一起调大。再多的请求会排队（`gforo.max-requests`），不会一起挤垮。<br>
+Limits are `mem_limit` in `docker-compose.yml`. MySQL gets 512 MB and the backend 448 MB, of which about 190 and 310 MB are normally used; 200 people reading at once were tested. Raise the backend first when you grow, and Java uses more by itself; with hundreds of thousands of posts, raise MySQL's `--innodb-buffer-pool-size` together with its limit. Beyond that, requests wait in line (`gforo.max-requests`) instead of bringing it down.
 
 **权限 Permissions**：`permission`、`role`、`role_permission`、`user_role` 四张表，接口上用 `@PreAuthorize` 检查，版主可以只管某个板块。在后台“身份”里改，没有人能给出自己没有的权限；网站、邮箱、谷歌登录和 AI 的设置只有站长能动。<br>
 Four tables, checked with `@PreAuthorize`; moderators can be limited to one board. Edit them under admin → Roles. Nobody can hand out a permission they lack, and only the owner can change the site, mail, Google and AI settings.

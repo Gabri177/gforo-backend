@@ -155,6 +155,11 @@ public final class LimitRules {
     static final Action SOCKET = new Action("socket", 600, MINUTE);
     /** 开放接口的实时连接，按令牌算。每次连上都要去数据库里补看漏掉的，断了又连、连了又断的只会是写错了的脚本 */
     static final Action OPEN_STREAM = new Action("open-stream", 20, MINUTE);
+    /** 同一个账号连着输错密码，要等这么久才能再试。几次由站长在后台“网站”里定 */
+    static final Duration WRONG_PASSWORD_WAIT = Duration.ofMinutes(15);
+    /** 登录成功过的设备，记这么久 */
+    static final Duration DEVICE_KEPT = Duration.ofDays(90);
+
     /** 找回密码的邮件，按收信的账号算，不然可以拿来骚扰别人 */
     static final Action FORGET_MAIL = new Action("forget-mail", 5, HOUR);
     /** 同一张图、同一个邮件验证码，猜错这么多次就作废 */
